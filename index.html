@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>10chat</title>
+<meta name="description" content="Chat skupiny 10men: kanály, vlákna, reakce, zmínky a oznámení.">
+<meta name="theme-color" content="#f2f2f7" id="theme-color">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="10chat">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+/* Platforma a motiv se nastaví hned, ještě před vykreslením (bez blikání). ?platform=ios|android přepíše rozpoznání. */
+(function () {
+  var q = /[?&]platform=(ios|android)/.exec(location.search), ua = navigator.userAgent || "";
+  var apple = q ? q[1] === "ios" : /iPhone|iPad|iPod|Macintosh/.test(ua) && (/iPhone|iPad|iPod/.test(ua) || navigator.maxTouchPoints > 1);
+  document.documentElement.setAttribute("data-platform", apple ? "apple" : "android");
+  var t = "auto"; try { t = localStorage.getItem("10chat_theme") || "auto"; } catch (e) {}
+  var dark = t === "dark" || (t === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+})();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="boot" class="boot" role="status" aria-label="Načítání"><div class="spinner"></div></div>
+
+<main id="login" class="login hidden">
+  <div class="login-card">
+    <div class="logo"><span>10</span>chat</div>
+    <p class="login-sub">Chat skupiny 10men. Kanály, vlákna, reakce a oznámení na jednom místě.</p>
+    <button class="btn primary" id="btn-login" data-act="login">Přihlásit se přes Google</button>
+    <p class="login-note">Přihlašujete se stejným účtem jako do 10base, 10space a 10korun.</p>
+    <p id="login-error" class="error hidden" role="alert"></p>
+  </div>
+</main>
+
+<main id="denied" class="login hidden">
+  <div class="login-card">
+    <div class="logo"><span>10</span>chat</div>
+    <h1>Zatím nejste člen</h1>
+    <p class="login-sub" id="denied-text">Tento účet není v seznamu členů 10men. Požádejte o členství v 10base.</p>
+    <a class="btn primary" href="https://app.10men.cz" rel="noopener">Otevřít 10base</a>
+    <button class="btn" data-act="logout">Přihlásit se jiným účtem</button>
+  </div>
+</main>
+
+<div id="app" class="app hidden" data-view="list" data-panel="rooms">
+  <aside id="side" class="side" aria-label="Kanály">
+    <header class="side-head">
+      <div class="logo"><span>10</span>chat</div>
+      <div class="side-head-btns">
+        <button class="icon-btn" data-act="quick" aria-label="Najít kanál nebo vlákno" title="Najít (Ctrl+K)"></button>
+        <button class="icon-btn" data-act="settings" aria-label="Nastavení" title="Nastavení"></button>
+      </div>
+    </header>
+    <div id="panel-rooms" class="panel panel-rooms"></div>
+    <button id="side-me" class="side-me" data-act="settings" aria-label="Nastavení a profil"></button>
+  </aside>
+
+  <section id="main" class="main" aria-label="Konverzace">
+    <header id="room-head" class="room-head"></header>
+    <div id="list-wrap" class="list-wrap">
+      <div id="list" class="list" role="log" aria-live="polite" aria-label="Zprávy"></div>
+      <button id="jump-bottom" class="jump-bottom hidden" data-act="to-bottom"></button>
+    </div>
+    <div id="typing" class="typing" aria-live="polite"></div>
+    <div id="composer" class="composer"></div>
+  </section>
+
+  <aside id="aside" class="aside" aria-label="Panel">
+    <div id="panel-inbox" class="panel"></div>
+    <div id="panel-members" class="panel"></div>
+  </aside>
+
+  <nav id="tabbar" class="tabbar" aria-label="Hlavní navigace"></nav>
+</div>
+
+<div id="modal-root"></div>
+<div id="pop-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="version.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

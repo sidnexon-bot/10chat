@@ -1,0 +1,1219 @@
+// 10chat – chat skupiny 10men. Databáze i přihlášení jsou stejné jako v ostatních aplikacích (Firebase base-39f52).
+import * as F from "./firebase.js"
+import { esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
+
+const R = p => F.ref(F.db, "chat/" + p)
+const OWN_BASE = location.origin + location.pathname
+const VAPID_PUBLIC = "BBC6TzyUpovHfpaM-UlfrIuWNURabBucQ0Hjuq_m98HcdTBKyQMG9hRZAHhXFZpnKbTyfn_9VObl9-ef9c1Iczc"
+const PAGE = 50
+const MAX_TEXT = 4000
+
+const ROLE_CS = { Owner: "Vlastník", ADMIN: "Správce", ART: "Umělecký vedoucí", MEMBER: "Člen", GUEST: "Host" }
+const ROLE_KEYS = ["Owner", "ADMIN", "ART", "MEMBER", "GUEST"]
+const VOICES = { t1: "1. TENOR", t2: "2. TENOR", b1: "1. BAS", b2: "2. BAS" }
+const GROUPS = [
+  { key: "all", label: "všichni", lead: true, test: () => true },
+  { key: "t1", label: "1. tenor", test: m => m.voice === VOICES.t1 },
+  { key: "t2", label: "2. tenor", test: m => m.voice === VOICES.t2 },
+  { key: "b1", label: "1. bas", test: m => m.voice === VOICES.b1 },
+  { key: "b2", label: "2. bas", test: m => m.voice === VOICES.b2 },
+  { key: "sprava", label: "správci", lead: true, test: m => m.role === "ADMIN" || m.role === "Owner" },
+  { key: "art", label: "umělecké vedení", test: m => m.role === "ART" }
+]
+const QUICK_EMOJI = ["👍", "❤️", "😂", "🎉", "🙏", "👀"]
+const MORE_EMOJI = ["😀", "😅", "😍", "🤔", "😢", "😮", "😡", "🙌", "👏", "💪", "🔥", "✨", "🎶", "🎵", "🎤", "🎼", "🍺", "🍻", "☕", "🍕", "✅", "❌", "❓", "❗", "💯", "🚗", "📍", "📅", "👌", "👎", "🤝", "🙈", "😴", "🤯", "🥳", "😎", "🤣", "💙", "🫡", "🎸"]
+
+// ── Stav ────────────────────────────────────────────────────────────
+const S = {
+  user: null, uid: null, email: "", roleRaw: "MEMBER", role: "MEMBER",
+  members: [], byEmail: {}, photos: {}, users: {}, rooms: {}, reads: {}, inbox: {}, prefs: {}, follows: {}, presence: {},
+  ready: { rooms: false }, panel: "rooms", rid: null, jump: null, tab: "messages",
+  msgs: new Map(), reactions: {}, pins: {}, typing: {}, followers: {}, hasMore: false, oldest: null,
+  replyTo: null, editing: null, lastReadOpen: 0, draft: {}, labels: new Map(), bootTs: Date.now(), newBelow: 0,
+  unsubs: [], token: 0, themePref: "auto", showArchive: false
+}
+const lsGet = (k, d = null) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
+const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
+
+const isMod = () => S.role === "ADMIN" || S.role === "Owner"
+const canWrite = () => S.role !== "GUEST"
+const emailKey = e => String(e || "").toLowerCase().replace(/\./g, "_").replace(/@/g, "_")
+const normRole = r => /^owner$/i.test(r || "") ? "Owner" : String(r || "MEMBER").toUpperCase()
+const isDesktop = () => matchMedia("(min-width: 769px)").matches
+const isTouch = () => matchMedia("(pointer: coarse)").matches
+
+// ── Členové a vzhled lidí ───────────────────────────────────────────
+const memberOfUid = uid => { const e = S.users[uid]?.email; return e ? S.byEmail[e] : null }
+const nameOf = uid => memberOfUid(uid)?.name || (S.users[uid] ? S.users[uid].email : "Člen")
+const firstName = uid => nameOf(uid).split(" ")[0]
+const roleOf = uid => normRole(memberOfUid(uid)?.role)
+const photoOf = uid => {
+  if (uid === S.uid && S.user?.photoURL) return S.user.photoURL
+  const e = S.users[uid]?.email
+  return e ? S.photos[emailKey(e)] || "" : ""
+}
+const isOnline = uid => S.presence[uid]?.on === true
+function avatar(uid, size = "") {
+  const name = nameOf(uid), url = photoOf(uid)
+  return `<span class="av ${size}" style="--h:${avatarHue(uid)}" aria-hidden="true">${url ? `<img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(initials(name))}</b></span>`
+}
+const groupDef = k => GROUPS.find(g => g.key === k)
+const textCtx = () => ({
+  meUid: S.uid, ownBase: OWN_BASE,
+  userName: nameOf, roomName: rid => S.rooms[rid]?.name, groupLabel: k => groupDef(k)?.label,
+  meInGroup: k => { const g = groupDef(k), m = S.byEmail[S.email]; return !!(g && m && g.test({ ...m, role: S.role })) }
+})
+const snippet = (t, n) => plainSnippet(t, textCtx(), n)
+
+// ── Místnosti: kanály a vlákna ──────────────────────────────────────
+const roomsArr = () => Object.entries(S.rooms).map(([id, r]) => ({ id, ...r }))
+const roleKey = () => ROLE_KEYS.includes(S.role) ? S.role : "MEMBER"   // neznámá nebo jinak psaná role se bere jako člen (stejně to dělají pravidla databáze)
+const canRead = r => { const ch = S.rooms[r?.cid]; return !!ch && (isMod() || ch.roles?.[roleKey()] === true) }
+const channels = () => roomsArr().filter(r => r.type === "channel" && canRead(r)).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), "cs"))
+const threadsOf = cid => roomsArr().filter(r => r.type === "thread" && r.cid === cid).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0))
+const roomTitle = r => (r.type === "channel" ? "# " : "") + r.name
+const muted = rid => !!S.prefs.muted?.[rid]
+const readOf = rid => S.reads[rid] ?? S.users[S.uid]?.joinedAt ?? S.bootTs
+const unreadRoom = r => !muted(r.id) && (r.lastAt || 0) > readOf(r.id) && r.lastBy !== S.uid && !(S.rid === r.id && document.visibilityState === "visible")
+const inboxArr = () => Object.entries(S.inbox).map(([id, n]) => ({ id, ...n })).sort((a, b) => (b.ts || 0) - (a.ts || 0))
+const mentionCount = rid => inboxArr().filter(n => !n.read && n.rid === rid && n.kind === "mention").length
+const unreadInbox = () => inboxArr().filter(n => !n.read).length
+
+// ── Pomocné ─────────────────────────────────────────────────────────
+function toast(msg, ms = 2800) {
+  const t = $("#toast")
+  t.textContent = msg; t.classList.add("show")
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), ms)
+}
+const fail = (e, what = "Akce se nepodařila") => { console.error(e); toast(what + (e?.code === "PERMISSION_DENIED" || /permission/i.test(e?.message || "") ? " (nemáte oprávnění)" : "")) }
+const setHash = h => { if (location.hash !== h) location.hash = h }
+function copyText(t) {
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(t).then(() => true).catch(() => false)
+  const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select()
+  const ok = document.execCommand("copy"); ta.remove(); return Promise.resolve(ok)
+}
+const roomLink = (rid, mid) => `${OWN_BASE}#/${rid}${mid ? "/" + mid : ""}`
+const show = (el, on) => el.classList.toggle("hidden", !on)
+
+// ═══════════════════════════════════════════════════════════════════
+// Přihlášení (stejný Firebase Auth jako 10base, 10space, 10korun, Marek)
+// ═══════════════════════════════════════════════════════════════════
+function showScreen(name) {
+  for (const id of ["boot", "login", "denied", "app"]) show($("#" + id), id === name)
+}
+
+async function login() {
+  const err = $("#login-error"); show(err, false)
+  const provider = new F.GoogleAuthProvider()
+  try {
+    await F.signInWithPopup(F.auth, provider)
+  } catch (e) {
+    if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") {
+      try { await F.signInWithRedirect(F.auth, provider); return } catch (e2) { e = e2 }
+    }
+    if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") return
+    err.textContent = "Přihlášení se nepodařilo: " + (e.message || e.code); show(err, true)
+  }
+}
+async function logout() {
+  try { await F.set(R("presence/" + S.uid), { on: false, ts: F.serverTimestamp() }) } catch {}
+  try { await F.signOut(F.auth) } catch {}
+  location.hash = ""; location.reload()
+}
+
+F.getRedirectResult(F.auth).catch(() => {})
+F.onAuthStateChanged(F.auth, async u => {
+  if (!u) { S.user = null; showScreen("login"); return }
+  if (S.uid === u.uid && S.ready.all) return
+  let member = false
+  try { member = (await F.get(F.ref(F.db, "membersByUid/" + u.uid))).exists() } catch { member = false }
+  if (!member) { S.user = u; showScreen("denied"); return }
+  try { await bootstrap(u) } catch (e) {
+    console.error(e)
+    $("#denied-text").textContent = "Chat se nepodařilo načíst: " + (e.message || e.code) + ". Zkuste stránku obnovit."
+    showScreen("denied")
+  }
+})
+
+async function bootstrap(u) {
+  S.user = u; S.uid = u.uid; S.email = String(u.email || "").toLowerCase()
+  const [roleSnap, membersSnap, photosSnap, meSnap] = await Promise.all([
+    F.get(F.ref(F.db, "rolesByUid/" + u.uid)).catch(() => null),
+    F.get(F.ref(F.db, "members")).catch(() => null),
+    F.get(F.ref(F.db, "memberPhotos")).catch(() => null),
+    F.get(R("users/" + u.uid)).catch(() => null)
+  ])
+  S.roleRaw = roleSnap?.val() || "MEMBER"
+  S.role = normRole(S.roleRaw)
+  S.members = Object.values(membersSnap?.val() || {}).map(m => ({ ...m, email: String(m.email || "").toLowerCase(), role: normRole(m.role) }))
+  S.byEmail = Object.fromEntries(S.members.map(m => [m.email, m]))
+  S.photos = photosSnap?.val() || {}
+  const mine = meSnap?.val()
+  const patch = { email: S.email, seen: F.serverTimestamp() }
+  if (!mine?.joinedAt) patch.joinedAt = F.serverTimestamp()
+  await F.update(R("users/" + u.uid), patch)
+
+  S.themePref = lsGet("10chat_theme", "auto")
+  applyTheme()
+  listen()
+  setupRouter()
+  showScreen("app")
+  renderChrome()
+  registerSw()
+  startVersionCheck()
+  S.ready.all = true
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Odběry dat
+// ═══════════════════════════════════════════════════════════════════
+function listen() {
+  F.onValue(R("rooms"), s => { S.rooms = s.val() || {}; S.ready.rooms = true; renderRooms(); renderHead(); renderTabbar(); route(true) })
+  F.onValue(R("users"), s => { S.users = s.val() || {}; renderRooms(); renderMembers(); renderMe(); if (S.rid) renderMessages(true) })
+  F.onValue(R("reads/" + S.uid), s => { S.reads = s.val() || {}; renderRooms(); renderTabbar(); updateTitle() })
+  F.onValue(R("prefs/" + S.uid), s => { S.prefs = s.val() || {}; renderRooms(); renderHead() })
+  F.onValue(R("follows/" + S.uid), s => { S.follows = s.val() || {}; renderRooms(); renderHead() })
+  F.onValue(R("presence"), s => { S.presence = s.val() || {}; renderMembers() })
+  F.onValue(F.ref(F.db, ".info/connected"), s => {
+    if (s.val() !== true) return
+    const p = R("presence/" + S.uid)
+    F.onDisconnect(p).set({ on: false, ts: F.serverTimestamp() })
+    F.set(p, { on: true, ts: F.serverTimestamp() })
+  })
+  const inboxQ = F.query(R("inbox/" + S.uid), F.orderByKey(), F.limitToLast(100))
+  F.onValue(inboxQ, s => {
+    const before = new Set(Object.keys(S.inbox))
+    S.inbox = s.val() || {}
+    renderInbox(); renderRooms(); renderTabbar(); renderHead(); updateTitle()
+    for (const n of inboxArr()) if (!before.has(n.id) && !n.read && (n.ts || 0) >= S.bootTs - 2000 && n.from !== S.uid) localNotify(n)
+  })
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Směrování: #/místnost/zpráva
+// ═══════════════════════════════════════════════════════════════════
+function setupRouter() {
+  addEventListener("hashchange", () => route())
+  matchMedia("(min-width: 769px)").addEventListener?.("change", renderChrome)
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); renderRooms(); updateTitle() } })
+}
+function route(fromRooms) {
+  if (!S.ready.rooms) return
+  const [, rid, mid] = location.hash.match(/^#\/([\w-]+)(?:\/([\w-]+))?/) || []
+  if (!rid) {
+    if (S.rid) closeRoom()
+    if (isDesktop() && !S.rid) { autoOpen(); if (S.rid) return }
+    renderChrome(); return
+  }
+  if (rid === S.rid) { if (fromRooms) return; if (mid) jumpTo(mid); else renderChrome(); return }
+  openRoom(rid, mid)
+}
+function autoOpen() {
+  const first = S.prefs.last && S.rooms[S.prefs.last] && canRead(S.rooms[S.prefs.last]) ? S.prefs.last : channels()[0]?.id
+  if (first) history.replaceState(null, "", "#/" + first), openRoom(first)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Otevření místnosti a načtení zpráv
+// ═══════════════════════════════════════════════════════════════════
+function closeRoom() {
+  S.unsubs.forEach(u => { try { u() } catch {} }); S.unsubs = []
+  S.token++
+  stopTyping()
+  S.rid = null; S.msgs = new Map(); S.reactions = {}; S.pins = {}; S.typing = {}; S.followers = {}
+  S.replyTo = null; S.editing = null
+  renderChrome()
+}
+
+async function openRoom(rid, mid) {
+  if (S.rid) { saveDraft(); S.unsubs.forEach(u => { try { u() } catch {} }); S.unsubs = [] }
+  stopTyping()
+  const token = ++S.token
+  S.rid = rid; S.jump = mid || null; S.tab = "messages"
+  S.msgs = new Map(); S.reactions = {}; S.pins = {}; S.typing = {}; S.followers = {}
+  S.replyTo = null; S.editing = null; S.newBelow = 0; S.loaded = false
+  const room = S.rooms[rid]
+  S.lastReadOpen = readOf(rid)
+  renderChrome()
+  if (!room || !canRead(room)) return
+  if (room.type === "channel") F.update(R("prefs/" + S.uid), { last: rid }).catch(() => {})
+
+  try {
+    const base = R("messages/" + rid)
+    const snap = await F.get(F.query(base, F.orderByKey(), F.limitToLast(PAGE)))
+    if (token !== S.token) return
+    snap.forEach(c => { S.msgs.set(c.key, { id: c.key, ...c.val() }) })
+    S.hasMore = snap.size >= PAGE
+    S.oldest = S.msgs.size ? [...S.msgs.keys()][0] : null
+    if (mid && !S.msgs.has(mid)) await loadUntil(mid, token)
+    if (token !== S.token) return
+
+    const live = F.query(base, F.orderByKey(), ...(S.oldest ? [F.startAt(S.oldest)] : []))
+    S.unsubs.push(
+      F.onChildAdded(live, c => { if (token !== S.token) return; const had = S.msgs.has(c.key); S.msgs.set(c.key, { id: c.key, ...c.val() }); if (!had) onNewMessage(S.msgs.get(c.key)) }),
+      F.onChildChanged(live, c => { if (token !== S.token) return; S.msgs.set(c.key, { id: c.key, ...c.val() }); renderMessages() }),
+      F.onChildRemoved(live, c => { if (token !== S.token) return; S.msgs.delete(c.key); renderMessages() }),
+      F.onValue(R("reactions/" + rid), s => { if (token !== S.token) return; S.reactions = s.val() || {}; renderMessages() }),
+      F.onValue(R("pins/" + rid), s => { if (token !== S.token) return; S.pins = s.val() || {}; renderHead(); renderMessages() }),
+      F.onValue(R("typing/" + rid), s => { if (token !== S.token) return; S.typing = s.val() || {}; renderTyping() }),
+      F.onValue(R("followers/" + rid), s => { if (token !== S.token) return; S.followers = s.val() || {} })
+    )
+    S.loaded = true
+    renderMessages(false, true)
+    renderComposer(true)
+    markRead()
+  } catch (e) { fail(e, "Zprávy se nepodařilo načíst") }
+}
+
+async function loadUntil(mid, token) {
+  for (let i = 0; i < 30 && S.hasMore && !S.msgs.has(mid); i++) {
+    await loadOlder(true)
+    if (token !== S.token) return
+  }
+}
+async function loadOlder(silent) {
+  if (!S.hasMore || !S.oldest) return
+  const snap = await F.get(F.query(R("messages/" + S.rid), F.orderByKey(), F.endBefore(S.oldest), F.limitToLast(PAGE)))
+  const add = []
+  snap.forEach(c => { add.push([c.key, { id: c.key, ...c.val() }]) })
+  S.msgs = new Map([...add, ...S.msgs])
+  S.hasMore = snap.size >= PAGE
+  S.oldest = add.length ? add[0][0] : S.oldest
+  if (!silent) renderMessages(false, false, true)
+}
+
+function onNewMessage(m) {
+  const box = $("#list")
+  const mine = m.uid === S.uid
+  const stick = atBottom()
+  if (!mine && !stick) { S.newBelow++; renderJump() }
+  renderMessages(false, false, false, mine || stick)
+  if (stick && document.visibilityState === "visible") markRead()
+  if (!stick && !mine && document.visibilityState === "visible") renderJump()
+}
+
+const atBottom = () => { const l = $("#list"); return !l || l.scrollHeight - l.scrollTop - l.clientHeight < 90 }
+function renderJump() {
+  const b = $("#jump-bottom")
+  const on = !atBottom()
+  show(b, on)
+  b.innerHTML = ic("down") + (S.newBelow ? `<span>${S.newBelow} ${plural(S.newBelow, "nová zpráva", "nové zprávy", "nových zpráv")}</span>` : "<span>Na konec</span>")
+}
+
+let readT
+function markRead() {
+  clearTimeout(readT)
+  readT = setTimeout(() => {
+    if (!S.rid || document.visibilityState !== "visible" || !atBottom()) return
+    const room = S.rooms[S.rid]
+    if (!room) return
+    const upd = {}
+    if ((room.lastAt || 0) > (S.reads[S.rid] || 0) || S.reads[S.rid] == null) upd["reads/" + S.uid + "/" + S.rid] = F.serverTimestamp()
+    for (const n of inboxArr()) if (!n.read && n.rid === S.rid) upd["inbox/" + S.uid + "/" + n.id + "/read"] = true
+    if (Object.keys(upd).length) F.update(R(""), upd).catch(() => {})
+  }, 400)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Odeslání, úprava, mazání zpráv
+// ═══════════════════════════════════════════════════════════════════
+function tokenize(text) {
+  const labels = [...S.labels.entries()].sort((a, b) => b[0].length - a[0].length)
+  let out = text
+  for (const [label, token] of labels) if (out.includes(label)) out = out.split(label).join(token)
+  return out
+}
+function detokenize(text) {
+  return String(text || "")
+    .replace(/<@&(\w+)>/g, (m, k) => { const l = "@" + (groupDef(k)?.label || k); S.labels.set(l, m); return l })
+    .replace(/<@([\w-]{6,64})>/g, (m, u) => { const l = "@" + nameOf(u); S.labels.set(l, m); return l })
+    .replace(/<#([\w-]{4,64})>/g, (m, r) => { const l = "#" + (S.rooms[r]?.name || "kanál"); S.labels.set(l, m); return l })
+}
+function parseMentions(text) {
+  const out = {}
+  for (const m of text.matchAll(/<@&(\w+)>/g)) out["&" + m[1]] = true
+  for (const m of text.matchAll(/<@([\w-]{6,64})>/g)) out[m[1]] = true
+  return out
+}
+function recipientsOf(room, mentions, replyAuthor, followers) {
+  // kdo má dostat oznámení a proč; jen členové, kteří chat už aspoň jednou otevřeli (mají uid) a mají do místnosti přístup
+  const res = new Map()
+  const can = uid => {
+    const m = memberOfUid(uid)
+    if (!m) return false
+    const ch = S.rooms[room.cid]
+    return ch && (m.role === "ADMIN" || m.role === "Owner" || ch.roles?.[ROLE_KEYS.includes(m.role) ? m.role : "MEMBER"] === true)
+  }
+  const add = (uid, kind) => { if (uid && uid !== S.uid && can(uid) && !res.has(uid)) res.set(uid, kind) }
+  for (const k of Object.keys(mentions)) {
+    if (k[0] === "&") {
+      const g = groupDef(k.slice(1)); if (!g) continue
+      for (const uid of Object.keys(S.users)) { const m = memberOfUid(uid); if (m && g.test(m)) add(uid, "mention") }
+    } else add(k, "mention")
+  }
+  add(replyAuthor, "reply")
+  if (room.type === "thread") for (const uid of Object.keys(followers || {})) add(uid, "thread")
+  return res
+}
+
+async function sendMessage(text, extra = {}) {
+  const rid = extra.rid || S.rid
+  const room = S.rooms[rid]
+  if (!room || !canWrite()) return false
+  text = tokenize(String(text || "")).trim()
+  if (!text && !extra.ref) return false
+  if (text.length > MAX_TEXT) { toast(`Zpráva je příliš dlouhá (nejvýše ${MAX_TEXT} znaků).`); return false }
+  const key = F.push(R("messages/" + rid)).key
+  const msg = { uid: S.uid, text, ts: F.serverTimestamp() }
+  const mentions = parseMentions(text)
+  if (Object.keys(mentions).length) msg.mentions = mentions
+  const reply = extra.replyTo
+  if (reply) { msg.replyTo = reply.id; msg.ru = reply.uid; msg.rs = clip(snippet(reply.text, 100), 100) }
+  if (extra.ref) msg.ref = extra.ref
+  const upd = {}
+  upd["messages/" + rid + "/" + key] = msg
+  upd["rooms/" + rid + "/lastAt"] = F.serverTimestamp()
+  upd["rooms/" + rid + "/lastBy"] = S.uid
+  upd["rooms/" + rid + "/lastS"] = clip(snippet(text || (extra.ref ? "Sdílená zpráva" : ""), 90), 90)
+  upd["rooms/" + rid + "/count"] = F.increment(1)
+  upd["reads/" + S.uid + "/" + rid] = F.serverTimestamp()
+  if (room.type === "thread") { upd["followers/" + rid + "/" + S.uid] = true; upd["follows/" + S.uid + "/" + rid] = true }
+  const followers = rid === S.rid ? S.followers : (await F.get(R("followers/" + rid)).then(s => s.val() || {}).catch(() => ({})))
+  const rec = recipientsOf(room, mentions, reply?.uid, followers)
+  const rname = room.type === "thread" ? room.name : "# " + room.name
+  for (const [uid, kind] of rec) {
+    const nk = F.push(R("inbox/" + uid)).key
+    upd["inbox/" + uid + "/" + nk] = { kind, from: S.uid, rid, mid: key, ts: F.serverTimestamp(), s: clip(snippet(text, 120), 120), rn: clip(rname, 60), read: false }
+  }
+  try {
+    await F.update(R(""), upd)
+    return key
+  } catch (e) { fail(e, "Zprávu se nepodařilo odeslat"); return false }
+}
+
+async function submitComposer() {
+  const ta = $("#msg-input"); if (!ta) return
+  const text = ta.value
+  if (S.editing) return submitEdit(text)
+  if (!text.trim()) return
+  const room = S.rooms[S.rid]
+  if (room?.archived) return toast("Vlákno je uzavřené.")
+  const btn = $("#btn-send"); if (btn) btn.disabled = true
+  const ok = await sendMessage(text, { replyTo: S.replyTo })
+  if (btn) btn.disabled = false
+  if (!ok) return
+  ta.value = ""; delete S.draft[S.rid]; S.replyTo = null; S.labels.clear()
+  stopTyping(); autosize(ta); renderComposer(true); stickBottom()
+}
+
+async function submitEdit(raw) {
+  const m = S.editing; if (!m) return
+  const text = tokenize(raw).trim()
+  if (!text) return toast("Zpráva nesmí být prázdná. Chcete-li ji odstranit, použijte Smazat.")
+  if (text === m.text) return cancelEdit()
+  try {
+    await F.update(R("messages/" + S.rid + "/" + m.id), { text, edited: F.serverTimestamp(), mentions: Object.keys(parseMentions(text)).length ? parseMentions(text) : null })
+    cancelEdit()
+  } catch (e) { fail(e, "Úprava se nepodařila") }
+}
+function startEdit(m) {
+  S.editing = m; S.replyTo = null
+  renderComposer(true)
+  const ta = $("#msg-input"); ta.value = detokenize(m.text); autosize(ta); ta.focus()
+}
+function cancelEdit() { S.editing = null; S.labels.clear(); const ta = $("#msg-input"); if (ta) ta.value = S.draft[S.rid] || ""; renderComposer(true) }
+
+async function deleteMessage(m) {
+  if (!await confirmDialog("Smazat zprávu?", "Zpráva zmizí všem. Vrátit to nejde.", "Smazat", true)) return
+  const upd = {}
+  upd["messages/" + S.rid + "/" + m.id] = null
+  upd["reactions/" + S.rid + "/" + m.id] = null
+  upd["pins/" + S.rid + "/" + m.id] = null
+  upd["rooms/" + S.rid + "/count"] = F.increment(-1)
+  try { await F.update(R(""), upd) } catch (e) { fail(e, "Zprávu se nepodařilo smazat") }
+}
+
+async function toggleReaction(mid, emoji) {
+  const mine = S.reactions[mid]?.[emoji]?.[S.uid]
+  try { await F.set(R(`reactions/${S.rid}/${mid}/${emoji}/${S.uid}`), mine ? null : true) } catch (e) { fail(e, "Reakci se nepodařilo uložit") }
+}
+async function togglePin(m) {
+  try { await F.set(R(`pins/${S.rid}/${m.id}`), S.pins[m.id] ? null : F.serverTimestamp()) } catch (e) { fail(e, "Připnutí se nepodařilo") }
+}
+
+// ── Vlákna a sdílení ────────────────────────────────────────────────
+async function createThread({ cid, title, first, from }) {
+  const key = F.push(R("rooms")).key
+  const room = { type: "thread", cid, name: clip(title, 60), createdBy: S.uid, createdAt: F.serverTimestamp(), lastAt: F.serverTimestamp(), lastBy: S.uid, count: 0 }
+  if (from) room.starter = { rid: from.rid, mid: from.id, u: from.uid, s: clip(snippet(from.text, 120), 120) }
+  try {
+    await F.set(R("rooms/" + key), room)
+    await F.update(R(""), { ["followers/" + key + "/" + S.uid]: true, ["follows/" + S.uid + "/" + key]: true })
+    S.rooms[key] = { ...room, createdAt: Date.now(), lastAt: Date.now() }
+    if (first && first.trim()) await sendMessage(first, { rid: key })
+    return key
+  } catch (e) { fail(e, "Vlákno se nepodařilo vytvořit"); return null }
+}
+
+async function shareTo(targetRid, ref, comment) {
+  const key = await sendMessage(comment || "", { rid: targetRid, ref })
+  if (key) toast("Sdíleno do " + roomTitle({ ...S.rooms[targetRid] }))
+  return key
+}
+const refForMessage = m => ({ t: "msg", rid: S.rid, mid: m.id, u: m.uid, s: clip(snippet(m.text, 160), 160), n: clip(S.rooms[S.rid]?.name || "", 60) })
+const refForRoom = rid => ({ t: "room", rid, n: clip(S.rooms[rid]?.name || "", 60) })
+
+async function toggleFollow(rid) {
+  const on = !!S.follows[rid]
+  try { await F.update(R(""), { ["followers/" + rid + "/" + S.uid]: on ? null : true, ["follows/" + S.uid + "/" + rid]: on ? null : true }) } catch (e) { fail(e) }
+}
+async function toggleMute(rid) {
+  try { await F.set(R(`prefs/${S.uid}/muted/${rid}`), muted(rid) ? null : true) } catch (e) { fail(e) }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Psaní (indikátor)
+// ═══════════════════════════════════════════════════════════════════
+let typingSent = 0
+function sendTyping() {
+  if (!S.rid || Date.now() - typingSent < 3000) return
+  typingSent = Date.now()
+  const p = R(`typing/${S.rid}/${S.uid}`)
+  F.set(p, F.serverTimestamp()).catch(() => {})
+  F.onDisconnect(p).remove()
+}
+function stopTyping() {
+  if (!S.rid || !typingSent) return
+  typingSent = 0
+  F.remove(R(`typing/${S.rid}/${S.uid}`)).catch(() => {})
+}
+function renderTyping() {
+  const el = $("#typing"); if (!el) return
+  const now = Date.now()
+  const who = Object.entries(S.typing).filter(([u, t]) => u !== S.uid && now - (t || 0) < 8000).map(([u]) => firstName(u))
+  el.innerHTML = who.length ? `<span class="dots"><i></i><i></i><i></i></span> ${esc(who.slice(0, 3).join(", "))} ${who.length === 1 ? "píše" : "píšou"}…` : ""
+  clearTimeout(renderTyping.t)
+  if (who.length) renderTyping.t = setTimeout(renderTyping, 2500)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Vykreslení
+// ═══════════════════════════════════════════════════════════════════
+function renderChrome() {
+  const app = $("#app")
+  app.dataset.view = S.rid ? "room" : "list"
+  app.dataset.panel = S.panel
+  $$(".icon-btn[data-act=quick]").forEach(b => b.innerHTML = ic("search"))
+  $$(".icon-btn[data-act=settings]").forEach(b => b.innerHTML = ic("sliders"))
+  renderRooms(); renderHead(); renderMessages(false, true); renderComposer(); renderInbox(); renderMembers(); renderTabbar(); renderMe(); updateTitle()
+}
+
+function renderMe() {
+  const me = $("#side-me"); if (!me || !S.uid) return
+  me.innerHTML = `${avatar(S.uid)}<span class="side-me-t"><b>${esc(nameOf(S.uid))}</b><small>${esc(ROLE_CS[S.role] || S.role)}</small></span>${ic("sliders")}`
+}
+
+function renderRooms() {
+  const el = $("#panel-rooms"); if (!el || !S.ready.rooms) return
+  const chs = channels()
+  const archived = roomsArr().filter(r => r.type === "channel" && r.archived && canRead(r))
+  const active = chs.filter(c => !c.archived)
+  let html = `<div class="sec"><span>Kanály</span>${isMod() ? `<button class="icon-btn sm" data-act="new-channel" aria-label="Nový kanál" title="Nový kanál">${ic("plus")}</button>` : ""}</div>`
+  if (!active.length) {
+    html += `<div class="empty-side"><p>${isMod() ? "Zatím tu nejsou žádné kanály." : "Správce zatím nevytvořil žádné kanály."}</p>${isMod() ? `<button class="btn primary" data-act="seed">Vytvořit základní kanály</button>` : ""}</div>`
+  }
+  for (const c of active) {
+    const ths = threadsOf(c.id).filter(t => !t.archived && (t.id === S.rid || unreadRoom(t) || S.follows[t.id])).slice(0, 6)
+    html += roomRow(c)
+    if (ths.length) html += `<div class="sub">${ths.map(roomRow).join("")}</div>`
+  }
+  if (archived.length) {
+    html += `<button class="sec sec-btn" data-act="toggle-archive" aria-expanded="${S.showArchive}"><span>Archiv (${archived.length})</span>${ic(S.showArchive ? "down" : "chevron")}</button>`
+    if (S.showArchive) html += archived.map(roomRow).join("")
+  }
+  el.innerHTML = html
+}
+function roomRow(r) {
+  const unread = unreadRoom(r), men = mentionCount(r.id), act = r.id === S.rid
+  const icon = r.type === "thread" ? ic("threads") : (isRestricted(r) ? ic("lock") : ic("hash"))
+  return `<button class="room${act ? " active" : ""}${unread ? " unread" : ""}${muted(r.id) ? " muted" : ""}" data-act="open-room" data-rid="${esc(r.id)}" ${act ? 'aria-current="page"' : ""}>
+    ${icon}<span class="room-n">${esc(r.name)}</span>${muted(r.id) ? ic("bellOff", "mute") : ""}${men ? `<span class="badge">${men}</span>` : (unread ? '<span class="dot" aria-label="Nepřečtené"></span>' : "")}</button>`
+}
+const isRestricted = ch => ROLE_KEYS.some(k => k !== "GUEST" && ch.roles?.[k] !== true) || false
+
+function renderTabbar() {
+  const el = $("#tabbar"); if (!el) return
+  const n = unreadInbox()
+  const tabs = [["rooms", "chat", "Kanály"], ["inbox", "bell", "Oznámení"], ["members", "users", "Členové"]]
+  el.innerHTML = tabs.map(([k, i, l]) => `<button class="${S.panel === k ? "active" : ""}" data-act="tab" data-tab="${k}" ${S.panel === k ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${k === "inbox" && n ? `<b class="tb-badge">${n > 99 ? "99+" : n}</b>` : ""}</button>`).join("") +
+    `<button data-act="settings">${ic("sliders")}<span>Nastavení</span></button>`
+}
+
+function renderHead() {
+  const el = $("#room-head"); if (!el) return
+  const room = S.rooms[S.rid]
+  if (!S.rid || !room) {
+    el.innerHTML = `<div class="head-main"><div class="head-t"><h1>10chat</h1></div></div>`; return
+  }
+  const parent = room.type === "thread" ? S.rooms[room.cid] : null
+  const nIn = unreadInbox()
+  const pins = Object.keys(S.pins).length
+  const back = `<button class="icon-btn back" data-act="back" aria-label="Zpět">${ic("back")}</button>`
+  const title = room.type === "thread"
+    ? `<div class="head-t"><button class="crumb" data-act="open-room" data-rid="${esc(room.cid)}">${ic("hash")}${esc(parent?.name || "kanál")}</button><h1>${esc(room.name)}</h1></div>`
+    : `<div class="head-t"><h1>${isRestricted(room) ? ic("lock") : ic("hash")}${esc(room.name)}</h1>${room.topic ? `<p class="topic">${esc(room.topic)}</p>` : ""}</div>`
+  const tabs = room.type === "channel" ? `<div class="seg" role="tablist"><button role="tab" aria-selected="${S.tab === "messages"}" class="${S.tab === "messages" ? "on" : ""}" data-act="tab-room" data-tab="messages">Zprávy</button><button role="tab" aria-selected="${S.tab === "threads"}" class="${S.tab === "threads" ? "on" : ""}" data-act="tab-room" data-tab="threads">Vlákna</button></div>` : ""
+  el.innerHTML = `${back}<div class="head-main">${title}</div>${tabs}
+    <div class="head-btns">
+      ${room.type === "channel" && canWrite() ? `<button class="icon-btn" data-act="new-thread" aria-label="Nové vlákno" title="Nové vlákno">${ic("threads")}</button>` : ""}
+      <button class="icon-btn${pins ? " has" : ""}" data-act="pins" aria-label="Připnuté zprávy" title="Připnuté zprávy">${ic("pin")}</button>
+      <button class="icon-btn" data-act="search" aria-label="Hledat ve zprávách" title="Hledat">${ic("search")}</button>
+      <button class="icon-btn d-only${S.panel === "inbox" ? " on" : ""}" data-act="panel" data-panel="inbox" aria-label="Oznámení" title="Oznámení">${ic("bell")}${nIn ? `<b class="tb-badge">${nIn > 99 ? "99+" : nIn}</b>` : ""}</button>
+      <button class="icon-btn d-only${S.panel === "members" ? " on" : ""}" data-act="panel" data-panel="members" aria-label="Členové" title="Členové">${ic("users")}</button>
+      <button class="icon-btn" data-act="room-menu" aria-label="Další možnosti" title="Další možnosti">${ic("more")}</button>
+    </div>`
+}
+
+// ── Seznam zpráv ────────────────────────────────────────────────────
+let renderQ = 0
+function renderMessages(keepScroll, first, older, stick) {
+  cancelAnimationFrame(renderQ)
+  renderQ = requestAnimationFrame(() => doRenderMessages(keepScroll, first, older, stick))
+}
+function emptyState(title, text, btn) {
+  return `<div class="empty"><div class="empty-ic">${ic("chat")}</div><h2>${esc(title)}</h2><p>${esc(text)}</p>${btn || ""}</div>`
+}
+function doRenderMessages(keepScroll, first, older, stick) {
+  const list = $("#list"); if (!list) return
+  const room = S.rooms[S.rid]
+  if (!S.rid) {
+    list.innerHTML = emptyState("Vyberte kanál", S.ready.rooms && !channels().length ? "Zatím tu nejsou žádné kanály." : "Vlevo vyberte kanál nebo vlákno a můžete psát.")
+    show($("#composer"), false); return
+  }
+  if (!room) { list.innerHTML = emptyState("Místnost nenalezena", "Odkaz může být zastaralý, nebo místnost byla smazána.", `<a class="btn" href="#/">Zpět na kanály</a>`); show($("#composer"), false); return }
+  if (!canRead(room)) { list.innerHTML = emptyState("Nemáte přístup", "Do tohoto kanálu nemá vaše role přístup. Požádejte správce.", `<a class="btn" href="#/">Zpět na kanály</a>`); show($("#composer"), false); return }
+  show($("#composer"), true)
+  show($("#composer"), !(room.type === "channel" && S.tab === "threads"))
+  if (room.type === "channel" && S.tab === "threads") { list.innerHTML = threadListHtml(room); return }
+  if (!S.loaded) { list.innerHTML = `<div class="loading"><div class="spinner"></div></div>`; return }
+
+  const prevH = list.scrollHeight, prevT = list.scrollTop, wasBottom = atBottom()
+  const msgs = [...S.msgs.values()]
+  let html = ""
+  if (room.type === "thread" && room.starter) html += starterHtml(room)
+  if (S.hasMore) html += `<div class="older"><button class="btn" data-act="older">Načíst starší zprávy</button></div>`
+  else if (room.type === "channel") html += `<div class="start"><div class="start-ic">${ic("hash")}</div><h2>Začátek kanálu #${esc(room.name)}</h2>${room.topic ? `<p>${esc(room.topic)}</p>` : ""}</div>`
+  let prev = null, dividerDone = !S.lastReadOpen
+  for (const m of msgs) {
+    if (!prev || !sameDay(prev.ts || 0, m.ts || 0)) html += `<div class="day" role="separator"><span>${esc(fmtDay(m.ts || Date.now()))}</span></div>`
+    if (!dividerDone && (m.ts || 0) > S.lastReadOpen && m.uid !== S.uid) { html += `<div class="newline" id="newline" role="separator"><span>Nové zprávy</span></div>`; dividerDone = true; prev = null }
+    html += msgHtml(m, prev)
+    prev = m
+  }
+  if (!msgs.length && room.type === "thread") html += `<div class="start"><p>Zatím žádné zprávy. Napište první.</p></div>`
+  list.innerHTML = html
+
+  if (older) list.scrollTop = prevT + (list.scrollHeight - prevH)
+  else if (first) {
+    const target = S.jump && $("#m-" + CSS.escape(S.jump))
+    const nl = $("#newline")
+    if (target) { target.scrollIntoView({ block: "center" }); flash(target); S.jump = null }
+    else if (nl) { nl.scrollIntoView({ block: "start" }); list.scrollTop = Math.max(0, list.scrollTop - 12) }
+    else list.scrollTop = list.scrollHeight
+  } else if (stick || wasBottom) list.scrollTop = list.scrollHeight
+  else list.scrollTop = prevT
+  renderJump()
+}
+
+function starterHtml(room) {
+  const st = room.starter
+  return `<button class="starter" data-act="open-ref" data-rid="${esc(st.rid)}" data-mid="${esc(st.mid)}">${ic("threads")}<span><b>Vlákno ke zprávě od ${esc(nameOf(st.u))}</b><small>${esc(st.s)}</small></span>${ic("chevron")}</button>`
+}
+
+function msgHtml(m, prev) {
+  const mine = m.uid === S.uid
+  const compact = prev && prev.uid === m.uid && (m.ts - prev.ts) < 5 * 60e3 && !m.replyTo && !m.ref && !m.mentions?.[S.uid] && sameDay(prev.ts, m.ts)
+  const mentioned = !mine && (m.mentions?.[S.uid] || Object.keys(m.mentions || {}).some(k => k[0] === "&" && textCtx().meInGroup(k.slice(1))))
+  const rx = S.reactions[m.id] || {}
+  const reactions = Object.entries(rx).filter(([, u]) => u && Object.keys(u).length)
+    .map(([e, u]) => { const n = Object.keys(u).length, me = !!u[S.uid]; return `<button class="react${me ? " mine" : ""}" data-act="react" data-mid="${esc(m.id)}" data-e="${esc(e)}" aria-pressed="${me}" aria-label="Reakce ${esc(e)}: ${n}" title="${esc(Object.keys(u).map(firstName).join(", "))}"><span>${esc(e)}</span><b>${n}</b></button>` })
+  const ths = roomsArr().filter(r => r.type === "thread" && r.starter?.mid === m.id && canRead(r))
+  const imgs = imageUrls(m.text).map(u => `<a class="img-prev" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Obrázek z odkazu" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>`).join("")
+  const text = m.text ? `<div class="msg-text">${renderText(m.text, textCtx())}</div>` : ""
+  const quote = m.replyTo ? `<button class="msg-quote" data-act="jump" data-mid="${esc(m.replyTo)}">${ic("reply")}<span><b>${esc(nameOf(m.ru))}</b> ${esc(S.msgs.get(m.replyTo)?.text !== undefined ? snippet(S.msgs.get(m.replyTo).text, 100) : (m.rs || "Původní zpráva"))}</span></button>` : ""
+  const pinned = S.pins[m.id] ? `<span class="pinned" title="Připnuto">${ic("pin")}</span>` : ""
+  const role = roleOf(m.uid)
+  const roleChip = role === "ADMIN" || role === "Owner" || role === "ART" ? `<span class="role-chip">${esc(role === "ART" ? "Umělecký vedoucí" : "Správce")}</span>` : ""
+  return `<article class="msg${compact ? " compact" : ""}${mine ? " mine" : ""}${mentioned ? " mentioned" : ""}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}" tabindex="0" aria-label="Zpráva od ${esc(nameOf(m.uid))}">
+    <div class="msg-av">${compact ? `<time class="hover-time">${fmtTime(m.ts)}</time>` : `<button class="plain" data-act="profile" data-uid="${esc(m.uid)}" aria-label="Profil: ${esc(nameOf(m.uid))}">${avatar(m.uid)}</button>`}</div>
+    <div class="msg-main">
+      ${compact ? "" : `<div class="msg-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(m.uid)}">${esc(nameOf(m.uid))}</button>${roleChip}<time datetime="${m.ts ? new Date(m.ts).toISOString() : ""}">${esc(fmtTime(m.ts))}</time>${pinned}</div>`}
+      ${quote}${text}${imgs}${m.ref ? refHtml(m.ref) : ""}
+      ${m.edited ? `<span class="edited">(upraveno)</span>` : ""}
+      ${reactions.length ? `<div class="reacts">${reactions.join("")}<button class="react add" data-act="react-pick" data-mid="${esc(m.id)}" aria-label="Přidat reakci">${ic("smile")}</button></div>` : ""}
+      ${ths.map(t => `<button class="thread-chip" data-act="open-room" data-rid="${esc(t.id)}">${ic("threads")}<b>${esc(t.name)}</b><span>${t.count || 0} ${plural(t.count || 0, "odpověď", "odpovědi", "odpovědí")}${t.lastAt ? " · " + esc(fmtRel(t.lastAt)) : ""}</span>${ic("chevron")}</button>`).join("")}
+    </div>
+    <div class="msg-tools" role="toolbar" aria-label="Akce se zprávou">
+      ${canWrite() ? `<button class="icon-btn sm" data-act="react-pick" data-mid="${esc(m.id)}" aria-label="Přidat reakci" title="Reakce">${ic("smile")}</button><button class="icon-btn sm" data-act="reply" data-mid="${esc(m.id)}" aria-label="Odpovědět" title="Odpovědět">${ic("reply")}</button>` : ""}
+      <button class="icon-btn sm" data-act="msg-menu" data-mid="${esc(m.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button>
+    </div>
+  </article>`
+}
+
+function refHtml(ref) {
+  if (ref.t === "room") {
+    const r = S.rooms[ref.rid]
+    return `<button class="refcard" data-act="open-ref" data-rid="${esc(ref.rid)}">${ic("threads")}<span><b>${esc(r?.name || ref.n || "Vlákno")}</b><small>${r?.type === "thread" ? `Vlákno · ${r.count || 0} ${plural(r.count || 0, "odpověď", "odpovědi", "odpovědí")}` : "Kanál"}</small></span>${ic("chevron")}</button>`
+  }
+  const room = S.rooms[ref.rid]
+  const where = room ? (room.type === "channel" ? "#" + room.name : room.name) : ref.n
+  return `<button class="refcard" data-act="open-ref" data-rid="${esc(ref.rid)}" data-mid="${esc(ref.mid || "")}">${ic("share")}<span><b>${esc(nameOf(ref.u))} <em>v ${esc(where || "místnosti")}</em></b><small>${esc(ref.s || "Zpráva")}</small></span>${ic("chevron")}</button>`
+}
+
+function threadListHtml(room) {
+  const list = threadsOf(S.rid)
+  const open = list.filter(t => !t.archived), done = list.filter(t => t.archived)
+  const row = t => `<button class="thread-row${unreadRoom(t) ? " unread" : ""}" data-act="open-room" data-rid="${esc(t.id)}">
+    <span class="tr-ic">${ic("threads")}</span>
+    <span class="tr-main"><b>${esc(t.name)}</b><small>${esc(t.lastBy ? firstName(t.lastBy) + ": " : "")}${esc(t.lastS || "Bez zpráv")}</small></span>
+    <span class="tr-meta"><span>${t.count || 0} ${plural(t.count || 0, "odpověď", "odpovědi", "odpovědí")}</span><small>${esc(fmtRel(t.lastAt))}</small></span></button>`
+  if (!list.length) return emptyState("Zatím žádná vlákna", "Vlákno je samostatné téma. Založte ho tlačítkem nebo z libovolné zprávy.", canWrite() ? `<button class="btn primary" data-act="new-thread">Nové vlákno</button>` : "")
+  return `<div class="tlist">${open.map(row).join("")}${done.length ? `<h3 class="sec2">Uzavřená</h3>${done.map(row).join("")}` : ""}</div>`
+}
+
+function flash(el) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2200) }
+function stickBottom() { const l = $("#list"); if (l) l.scrollTop = l.scrollHeight }
+
+async function jumpTo(mid) {
+  if (!S.msgs.has(mid)) { try { await loadUntil(mid, S.token) } catch {} ; await new Promise(r => { renderMessages(true); requestAnimationFrame(() => requestAnimationFrame(r)) }) }
+  if (S.tab !== "messages") { S.tab = "messages"; renderHead(); doRenderMessages(true) }
+  const el = $("#m-" + CSS.escape(mid))
+  if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); flash(el) } else toast("Zpráva už neexistuje.")
+}
+
+// ── Psací pole ──────────────────────────────────────────────────────
+let composedFor = null
+function renderComposer(force) {
+  const el = $("#composer"); if (!el) return
+  const room = S.rooms[S.rid]
+  if (!room || !canRead(room)) return
+  if (!force && $("#msg-input") && composedFor === S.rid) return
+  if ($("#msg-input") && composedFor === S.rid) saveDraft()
+  composedFor = S.rid
+  let banner = ""
+  if (S.editing) banner = `<div class="banner">${ic("edit")}<span>Úprava zprávy</span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit úpravu">${ic("close")}</button></div>`
+  else if (S.replyTo) banner = `<div class="banner">${ic("reply")}<span>Odpověď pro <b>${esc(nameOf(S.replyTo.uid))}</b>: ${esc(snippet(S.replyTo.text, 80))}</span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit odpověď">${ic("close")}</button></div>`
+  if (!canWrite()) { el.innerHTML = `<div class="readonly">${ic("lock")}<span>Jako host můžete zprávy jen číst.</span></div>`; return }
+  if (room.archived) {
+    el.innerHTML = `<div class="readonly">${ic("archive")}<span>${room.type === "thread" ? "Vlákno je uzavřené." : "Kanál je v archivu."}</span>${(isMod() || room.createdBy === S.uid) ? `<button class="btn" data-act="reopen">Znovu otevřít</button>` : ""}</div>`; return
+  }
+  el.innerHTML = `${banner}<div class="ac hidden" id="ac" role="listbox" aria-label="Návrhy"></div>
+    <form class="comp" id="comp-form" autocomplete="off">
+      <button type="button" class="icon-btn" data-act="comp-at" aria-label="Zmínit člena nebo kanál" title="Zmínit (@)">${ic("at")}</button>
+      <textarea id="msg-input" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(room.type === "thread" ? "Napsat do vlákna " + room.name : "Napsat do #" + room.name)}" aria-label="Zpráva" enterkeyhint="send"></textarea>
+      <button type="submit" class="icon-btn send" id="btn-send" aria-label="Odeslat" title="Odeslat">${ic("send")}</button>
+    </form>`
+  const ta = $("#msg-input")
+  ta.value = S.editing ? detokenize(S.editing.text) : (S.draft[S.rid] ?? "")
+  autosize(ta)
+  ta.addEventListener("input", onComposerInput)
+  ta.addEventListener("keydown", onComposerKey)
+  ta.addEventListener("blur", () => { saveDraft(); stopTyping() })
+  $("#comp-form").addEventListener("submit", e => { e.preventDefault(); submitComposer() })
+  if (S.editing || S.replyTo) ta.focus()
+}
+function saveDraft() { const ta = $("#msg-input"); if (ta && S.rid && !S.editing) { S.draft[S.rid] = ta.value } }
+function autosize(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 180) + "px" }
+
+// ── Návrhy po @ a # ─────────────────────────────────────────────────
+let acItems = [], acIdx = 0, acRange = null
+function onComposerInput(e) {
+  const ta = e.target
+  autosize(ta)
+  if (ta.value.trim()) sendTyping()
+  const upto = ta.value.slice(0, ta.selectionStart)
+  const m = upto.match(/(^|\s)([@#])([^\s@#]{0,30})$/)
+  if (!m) return closeAc()
+  const q = fold(m[3]), kind = m[2]
+  acRange = [ta.selectionStart - m[3].length - 1, ta.selectionStart]
+  const room = S.rooms[S.rid]
+  if (kind === "@") {
+    const groups = GROUPS.filter(g => (!g.lead || isMod() || S.role === "ART") && fold(g.label).includes(q)).map(g => ({ label: "@" + g.label, token: `<@&${g.key}>`, sub: g.key === "all" ? "Upozorní všechny s přístupem" : "Skupina", icon: "users" }))
+    const people = Object.keys(S.users).filter(u => u !== S.uid && memberOfUid(u) && canSee(u, room) && fold(nameOf(u)).includes(q)).slice(0, 8)
+      .map(u => ({ label: "@" + nameOf(u), token: `<@${u}>`, sub: memberOfUid(u).voice || ROLE_CS[roleOf(u)], uid: u }))
+    acItems = [...people, ...groups].slice(0, 8)
+  } else {
+    acItems = channels().concat(roomsArr().filter(r => r.type === "thread" && canRead(r) && !r.archived)).filter(r => fold(r.name).includes(q)).slice(0, 8)
+      .map(r => ({ label: "#" + r.name, token: `<#${r.id}>`, sub: r.type === "thread" ? "Vlákno" : "Kanál", icon: r.type === "thread" ? "threads" : "hash" }))
+  }
+  acIdx = 0
+  renderAc()
+}
+const canSee = (uid, room) => { const m = memberOfUid(uid), ch = S.rooms[room?.cid]; return !!(m && ch && (m.role === "ADMIN" || m.role === "Owner" || ch.roles?.[ROLE_KEYS.includes(m.role) ? m.role : "MEMBER"] === true)) }
+function renderAc() {
+  const el = $("#ac"); if (!el) return
+  if (!acItems.length) return closeAc()
+  show(el, true)
+  el.innerHTML = acItems.map((it, i) => `<button type="button" role="option" class="ac-item${i === acIdx ? " on" : ""}" data-act="ac-pick" data-i="${i}" aria-selected="${i === acIdx}">${it.uid ? avatar(it.uid, "sm") : `<span class="ac-ic">${ic(it.icon)}</span>`}<span><b>${esc(it.label)}</b><small>${esc(it.sub || "")}</small></span></button>`).join("")
+}
+function closeAc() { acItems = []; const el = $("#ac"); if (el) show(el, false) }
+function pickAc(i) {
+  const it = acItems[i], ta = $("#msg-input"); if (!it || !ta || !acRange) return
+  S.labels.set(it.label, it.token)
+  ta.value = ta.value.slice(0, acRange[0]) + it.label + " " + ta.value.slice(acRange[1])
+  const pos = acRange[0] + it.label.length + 1
+  ta.setSelectionRange(pos, pos); ta.focus(); closeAc(); autosize(ta)
+}
+function onComposerKey(e) {
+  if (acItems.length && !$("#ac").classList.contains("hidden")) {
+    if (e.key === "ArrowDown") { e.preventDefault(); acIdx = (acIdx + 1) % acItems.length; return renderAc() }
+    if (e.key === "ArrowUp") { e.preventDefault(); acIdx = (acIdx - 1 + acItems.length) % acItems.length; return renderAc() }
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return pickAc(acIdx) }
+    if (e.key === "Escape") { e.preventDefault(); return closeAc() }
+  }
+  if (e.key === "Escape") { if (S.editing) cancelEdit(); else if (S.replyTo) { S.replyTo = null; renderComposer(true) } }
+  if (e.key === "ArrowUp" && !e.target.value) { const mine = [...S.msgs.values()].reverse().find(m => m.uid === S.uid); if (mine) { e.preventDefault(); startEdit(mine) } }
+  if (e.key === "Enter" && !e.shiftKey && !isTouch()) { e.preventDefault(); submitComposer() }
+}
+
+// ── Oznámení a členové ──────────────────────────────────────────────
+function renderInbox() {
+  const el = $("#panel-inbox"); if (!el) return
+  const items = inboxArr()
+  const KIND = { mention: "vás zmínil/a", reply: "odpověděl/a na vaši zprávu", thread: "napsal/a ve vlákně, které sledujete" }
+  el.innerHTML = `<header class="panel-head"><h2>Oznámení</h2>${items.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>` +
+    (items.length ? `<div class="inbox">${items.map(n => `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-nid="${esc(n.id)}">
+      ${avatar(n.from)}<span class="inb-t"><span><b>${esc(nameOf(n.from))}</b> ${esc(KIND[n.kind] || "vám napsal/a")} <em>${esc(n.rn || "")}</em></span><small>${esc(n.s || "")}</small><small class="when">${esc(fmtRel(n.ts))}</small></span>${n.read ? "" : '<span class="dot"></span>'}</button>`).join("")}</div>`
+      : emptyState("Žádná oznámení", "Tady uvidíte zmínky, odpovědi na vaše zprávy a novinky ve sledovaných vláknech."))
+}
+
+function renderMembers() {
+  const el = $("#panel-members"); if (!el) return
+  const chat = S.members.filter(m => m.name).map(m => ({ m, uid: Object.keys(S.users).find(u => S.users[u].email === m.email) }))
+  const group = (title, arr) => arr.length ? `<h3 class="sec2">${esc(title)} (${arr.length})</h3>` + arr.map(({ m, uid }) => `<button class="person${uid ? "" : " off"}" ${uid ? `data-act="profile" data-uid="${esc(uid)}"` : "disabled"}>
+      <span class="av-wrap">${uid ? avatar(uid) : `<span class="av" style="--h:${avatarHue(m.email)}"><b>${esc(initials(m.name))}</b></span>`}${uid && isOnline(uid) ? '<i class="on-dot" aria-label="Online"></i>' : ""}</span>
+      <span class="p-t"><b>${esc(m.name)}</b><small>${esc([m.voice, ROLE_CS[m.role]].filter(Boolean).join(" · "))}${uid ? "" : " · chat zatím neotevřel/a"}</small></span></button>`).join("") : ""
+  const online = chat.filter(x => x.uid && isOnline(x.uid)), rest = chat.filter(x => !(x.uid && isOnline(x.uid))).sort((a, b) => (b.uid ? 1 : 0) - (a.uid ? 1 : 0) || a.m.name.localeCompare(b.m.name, "cs"))
+  el.innerHTML = `<header class="panel-head"><h2>Členové</h2></header><div class="people">${group("Online", online)}${group("Offline", rest)}</div>`
+}
+
+function updateTitle() {
+  const n = unreadInbox()
+  const un = roomsArr().filter(unreadRoom).length
+  document.title = (n ? `(${n}) ` : (un ? "• " : "")) + "10chat"
+  if (navigator.setAppBadge) { n ? navigator.setAppBadge(n).catch(() => {}) : navigator.clearAppBadge?.().catch(() => {}) }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Okna, nabídky, potvrzení
+// ═══════════════════════════════════════════════════════════════════
+let modalStack = []
+function openModal({ title, body, actions = "", kind = "", onOpen, onClose }) {
+  const root = $("#modal-root")
+  const el = document.createElement("div")
+  el.className = "modal " + kind
+  el.innerHTML = `<div class="modal-backdrop" data-act="close-modal"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <header class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn close" data-act="close-modal" aria-label="Zavřít">${ic("close")}</button></header>
+      <div class="modal-body">${body}</div>${actions ? `<footer class="modal-foot">${actions}</footer>` : ""}
+    </div>`
+  root.appendChild(el)
+  const entry = { el, onClose }
+  modalStack.push(entry)
+  requestAnimationFrame(() => el.classList.add("in"))
+  onOpen?.(el)
+  const focus = $("[autofocus], input, textarea", el); focus?.focus()
+  return el
+}
+function closeModal(el) {
+  const entry = el ? modalStack.find(m => m.el === el) : modalStack[modalStack.length - 1]
+  if (!entry) return
+  modalStack = modalStack.filter(m => m !== entry)
+  entry.el.classList.remove("in"); entry.el.classList.add("out")
+  setTimeout(() => entry.el.remove(), 240)
+  entry.onClose?.()
+}
+function confirmDialog(title, text, ok = "OK", danger = false) {
+  return new Promise(res => {
+    let done = false
+    const el = openModal({ title, kind: "small", body: `<p class="lead">${esc(text)}</p>`, actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn ${danger ? "danger" : "primary"}" data-act="confirm-ok">${esc(ok)}</button>`, onClose: () => { if (!done) res(false) } })
+    el.querySelector('[data-act="confirm-ok"]').addEventListener("click", () => { done = true; res(true); closeModal(el) })
+  })
+}
+
+function closePop() { const r = $("#pop-root"); r.innerHTML = ""; r.classList.remove("on") }
+function openMenu(anchor, items, { title = "Akce", head = "" } = {}) {
+  const html = items.filter(Boolean).map(it => it.sep ? '<hr>' : `<button class="menu-item${it.danger ? " danger" : ""}" data-act="menu-do" data-do="${it.id}">${ic(it.icon)}<span>${esc(it.label)}</span></button>`).join("")
+  const run = id => { const it = items.find(i => i && i.id === id); it?.run() }
+  if (!isDesktop()) {
+    const el = openModal({ title, kind: "sheet-menu", body: `${head}<div class="menu">${html}</div>` })
+    el.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) { closeModal(el); setTimeout(() => run(b.dataset.do), 120) } })
+    return
+  }
+  const root = $("#pop-root"); root.innerHTML = `<div class="pop-bg" data-act="close-pop"></div><div class="pop menu" role="menu">${head}${html}</div>`; root.classList.add("on")
+  const pop = $(".pop", root), r = anchor.getBoundingClientRect()
+  const w = pop.offsetWidth, h = pop.offsetHeight
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"
+  pop.style.top = (r.bottom + 6 + h > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + "px"
+  pop.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) { closePop(); run(b.dataset.do) } })
+}
+
+function openEmojiPicker(anchor, mid) {
+  const grid = [...QUICK_EMOJI, ...MORE_EMOJI]
+  const html = `<div class="emoji-grid">${grid.map(e => `<button class="emo" data-e="${e}" aria-label="${e}">${e}</button>`).join("")}</div>`
+  const done = e => { if (e) toggleReaction(mid, e) }
+  if (!isDesktop()) {
+    const el = openModal({ title: "Reakce", kind: "sheet-menu", body: html })
+    el.addEventListener("click", ev => { const b = ev.target.closest(".emo"); if (b) { closeModal(el); done(b.dataset.e) } })
+    return
+  }
+  const root = $("#pop-root"); root.innerHTML = `<div class="pop-bg" data-act="close-pop"></div><div class="pop emoji" role="dialog" aria-label="Reakce">${html}</div>`; root.classList.add("on")
+  const pop = $(".pop", root), r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"
+  pop.style.top = (r.bottom + 6 + h > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + "px"
+  pop.addEventListener("click", ev => { const b = ev.target.closest(".emo"); if (b) { closePop(); done(b.dataset.e) } })
+}
+
+// ── Nabídky a okna konkrétních věcí ─────────────────────────────────
+function msgMenu(anchor, m) {
+  const mine = m.uid === S.uid
+  const room = S.rooms[S.rid]
+  const head = canWrite() ? `<div class="quick-react">${QUICK_EMOJI.map(e => `<button class="emo" data-act="quick-react" data-mid="${esc(m.id)}" data-e="${e}" aria-label="${e}">${e}</button>`).join("")}</div>` : ""
+  openMenu(anchor, [
+    canWrite() && { id: "reply", icon: "reply", label: "Odpovědět", run: () => startReply(m) },
+    canWrite() && room.type === "channel" && { id: "thread", icon: "threads", label: "Vytvořit vlákno z této zprávy", run: () => threadDialog(m) },
+    canWrite() && { id: "share", icon: "share", label: "Sdílet do jiného kanálu nebo vlákna…", run: () => shareDialog(refForMessage(m), "Sdílet zprávu") },
+    { id: "link", icon: "link", label: "Kopírovat odkaz na zprávu", run: async () => toast(await copyText(roomLink(S.rid, m.id)) ? "Odkaz zkopírován" : "Kopírování se nepovedlo") },
+    { id: "copy", icon: "copy", label: "Kopírovat text", run: async () => toast(await copyText(snippet(m.text, 4000)) ? "Text zkopírován" : "Kopírování se nepovedlo") },
+    (isMod() || room.createdBy === S.uid) && { id: "pin", icon: "pin", label: S.pins[m.id] ? "Odepnout" : "Připnout", run: () => togglePin(m) },
+    mine && canWrite() && { sep: true },
+    mine && canWrite() && { id: "edit", icon: "edit", label: "Upravit", run: () => startEdit(m) },
+    (mine || isMod()) && { id: "del", icon: "trash", label: "Smazat", danger: true, run: () => deleteMessage(m) }
+  ].map(x => x || null), { title: "Zpráva", head })
+}
+function startReply(m) { S.replyTo = m; S.editing = null; renderComposer(true); $("#msg-input")?.focus() }
+
+function roomMenu(anchor) {
+  const room = S.rooms[S.rid]; if (!room) return
+  const own = isMod() || room.createdBy === S.uid
+  openMenu(anchor, [
+    { id: "link", icon: "link", label: "Kopírovat odkaz", run: async () => toast(await copyText(roomLink(S.rid)) ? "Odkaz zkopírován" : "Kopírování se nepovedlo") },
+    canWrite() && { id: "share", icon: "share", label: room.type === "thread" ? "Sdílet vlákno do jiného místa…" : "Sdílet kanál…", run: () => shareDialog(refForRoom(S.rid), "Sdílet odkaz") },
+    room.type === "thread" && canWrite() && { id: "follow", icon: "bell", label: S.follows[S.rid] ? "Přestat sledovat vlákno" : "Sledovat vlákno", run: () => toggleFollow(S.rid) },
+    { id: "mute", icon: muted(S.rid) ? "bell" : "bellOff", label: muted(S.rid) ? "Zrušit ztlumení" : "Ztlumit místnost", run: () => toggleMute(S.rid) },
+    own && { sep: true },
+    room.type === "channel" && isMod() && { id: "edit", icon: "edit", label: "Upravit kanál", run: () => channelDialog(room, S.rid) },
+    room.type === "thread" && own && { id: "rename", icon: "edit", label: "Přejmenovat vlákno", run: () => renameDialog(S.rid) },
+    own && { id: "archive", icon: "archive", label: room.archived ? "Znovu otevřít" : (room.type === "thread" ? "Uzavřít vlákno" : "Archivovat kanál"), run: () => setArchived(S.rid, !room.archived) }
+  ].map(x => x || null), { title: roomTitle(room) })
+}
+async function setArchived(rid, v) { try { await F.set(R(`rooms/${rid}/archived`), v ? true : null); toast(v ? "Uzavřeno" : "Znovu otevřeno") } catch (e) { fail(e) } }
+
+function renameDialog(rid) {
+  const room = S.rooms[rid]
+  const el = openModal({ title: "Přejmenovat vlákno", kind: "small", body: `<label class="fld"><span>Název</span><input id="f-name" maxlength="60" value="${esc(room.name)}" autofocus></label>`, actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="f-ok">Uložit</button>` })
+  $("#f-ok", el).onclick = async () => { const v = $("#f-name", el).value.trim(); if (!v) return; try { await F.set(R(`rooms/${rid}/name`), clip(v, 60)); closeModal(el) } catch (e) { fail(e) } }
+}
+
+function threadDialog(from) {
+  const cid = S.rooms[S.rid].type === "channel" ? S.rid : S.rooms[S.rid].cid
+  const el = openModal({
+    title: "Nové vlákno", body: `${from ? `<div class="quote-box">${ic("reply")}<span><b>${esc(nameOf(from.uid))}</b> ${esc(snippet(from.text, 140))}</span></div>` : ""}
+    <label class="fld"><span>Název vlákna</span><input id="f-title" maxlength="60" placeholder="O čem se budete bavit?" value="${esc(from ? snippet(from.text, 50) : "")}" autofocus></label>
+    ${from ? "" : `<label class="fld"><span>První zpráva (nepovinná)</span><textarea id="f-first" rows="3" maxlength="${MAX_TEXT}" placeholder="Napište úvod do tématu"></textarea></label>`}`,
+    actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="f-ok">Vytvořit vlákno</button>`
+  })
+  $("#f-ok", el).onclick = async () => {
+    const title = $("#f-title", el).value.trim(); if (!title) return $("#f-title", el).focus()
+    $("#f-ok", el).disabled = true
+    const key = await createThread({ cid, title, first: $("#f-first", el)?.value || "", from })
+    if (key) { closeModal(el); setHash("#/" + key) } else $("#f-ok", el).disabled = false
+  }
+}
+
+function shareDialog(ref, title) {
+  const rooms = channels().filter(c => !c.archived).flatMap(c => [c, ...threadsOf(c.id).filter(t => !t.archived)])
+  const el = openModal({
+    title, body: `<div class="quote-box">${ic("share")}<span>${ref.t === "room" ? `<b>${esc(ref.n)}</b>` : `<b>${esc(nameOf(ref.u))}</b> ${esc(ref.s)}`}</span></div>
+    <label class="fld"><span>Kam to poslat</span><input id="f-find" placeholder="Hledat kanál nebo vlákno" autofocus></label>
+    <div class="pick" id="f-list" role="listbox"></div>
+    <label class="fld"><span>Doprovodná zpráva (nepovinná)</span><input id="f-note" maxlength="500" placeholder="Např. koukněte na tohle"></label>`,
+    actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="f-ok" disabled>Odeslat</button>`
+  })
+  let sel = null
+  const draw = () => {
+    const q = fold($("#f-find", el).value)
+    $("#f-list", el).innerHTML = rooms.filter(r => fold(r.name).includes(q)).slice(0, 40).map(r => `<button class="pick-row${sel === r.id ? " on" : ""}" role="option" aria-selected="${sel === r.id}" data-rid="${esc(r.id)}">${ic(r.type === "thread" ? "threads" : "hash")}<span>${esc(r.name)}${r.type === "thread" ? `<small>v #${esc(S.rooms[r.cid]?.name || "")}</small>` : ""}</span>${sel === r.id ? ic("check") : ""}</button>`).join("") || `<p class="muted pad">Nic nenalezeno.</p>`
+  }
+  draw()
+  $("#f-find", el).addEventListener("input", draw)
+  $("#f-list", el).addEventListener("click", e => { const b = e.target.closest("[data-rid]"); if (b) { sel = b.dataset.rid; $("#f-ok", el).disabled = false; draw() } })
+  $("#f-ok", el).onclick = async () => { $("#f-ok", el).disabled = true; if (await shareTo(sel, ref, $("#f-note", el).value)) closeModal(el); else $("#f-ok", el).disabled = false }
+}
+
+function channelDialog(room, rid) {
+  const roles = room?.roles || { Owner: true, ADMIN: true, ART: true, MEMBER: true }
+  const el = openModal({
+    title: room ? "Upravit kanál" : "Nový kanál", body: `
+    <label class="fld"><span>Název</span><input id="f-name" maxlength="40" placeholder="např. koncerty" value="${esc(room?.name || "")}" autofocus></label>
+    <label class="fld"><span>Popis (nepovinný)</span><input id="f-topic" maxlength="120" placeholder="K čemu kanál slouží" value="${esc(room?.topic || "")}"></label>
+    <fieldset class="fld"><legend>Kdo kanál vidí</legend>
+      ${ROLE_KEYS.map(k => `<label class="chk"><input type="checkbox" data-role="${k}" ${roles[k] ? "checked" : ""} ${k === "Owner" || k === "ADMIN" ? "disabled checked" : ""}><span>${esc(ROLE_CS[k])}${k === "GUEST" ? " (jen čtení)" : ""}</span></label>`).join("")}
+    </fieldset>`,
+    actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="f-ok">${room ? "Uložit" : "Vytvořit kanál"}</button>`
+  })
+  $("#f-ok", el).onclick = async () => {
+    const name = $("#f-name", el).value.trim().replace(/^#/, ""); if (!name) return $("#f-name", el).focus()
+    const r = { Owner: true, ADMIN: true }
+    $$("[data-role]", el).forEach(c => { if (c.checked) r[c.dataset.role] = true })
+    try {
+      if (room) await F.update(R("rooms/" + rid), { name: clip(name, 40), topic: clip($("#f-topic", el).value.trim(), 120), roles: r })
+      else {
+        const key = F.push(R("rooms")).key
+        const order = Math.max(0, ...channels().map(c => c.order || 0)) + 1
+        await F.set(R("rooms/" + key), { type: "channel", cid: key, name: clip(name, 40), topic: clip($("#f-topic", el).value.trim(), 120), roles: r, order, createdBy: S.uid, createdAt: F.serverTimestamp(), lastAt: 0, count: 0 })
+        setHash("#/" + key)
+      }
+      closeModal(el)
+    } catch (e) { fail(e, "Kanál se nepodařilo uložit") }
+  }
+}
+
+async function seedChannels() {
+  const all = { Owner: true, ADMIN: true, ART: true, MEMBER: true }
+  const defs = [
+    ["obecné", "Cokoli, co se týká celé skupiny", all],
+    ["akce-a-zkoušky", "Domlouvání termínů, dopravy a zkoušek", all],
+    ["koncerty", "Vystoupení, program, technika", all],
+    ["repertoár", "Noty, nahrávky, nácvik", all],
+    ["hlasy", "Tenory a basy: ladění a drobnosti k hlasům", all],
+    ["vedení", "Jen pro správce", { Owner: true, ADMIN: true }]
+  ]
+  const upd = {}
+  defs.forEach(([name, topic, roles], i) => {
+    const key = F.push(R("rooms")).key
+    upd["rooms/" + key] = { type: "channel", cid: key, name, topic, roles, order: i + 1, createdBy: S.uid, createdAt: F.serverTimestamp(), lastAt: 0, count: 0 }
+  })
+  try { await F.update(R(""), upd); toast("Základní kanály vytvořeny") } catch (e) { fail(e, "Kanály se nepodařilo vytvořit") }
+}
+
+function profileDialog(uid) {
+  const m = memberOfUid(uid)
+  const canMention = canWrite() && S.rid && uid !== S.uid
+  const el = openModal({
+    title: "Člen", kind: "small", body: `<div class="profile">${avatar(uid, "xl")}<h3>${esc(nameOf(uid))}</h3>
+    <p class="muted">${esc([m?.voice, ROLE_CS[roleOf(uid)]].filter(Boolean).join(" · "))}</p>
+    <p class="status">${isOnline(uid) ? '<i class="on-dot inline"></i> Online' : (S.presence[uid]?.ts ? "Naposledy " + esc(fmtRel(S.presence[uid].ts)) : "Offline")}</p></div>`,
+    actions: canMention ? `<button class="btn" data-act="close-modal">Zavřít</button><button class="btn primary" id="f-mention">Zmínit ve zprávě</button>` : `<button class="btn" data-act="close-modal">Zavřít</button>`
+  })
+  $("#f-mention", el)?.addEventListener("click", () => {
+    closeModal(el)
+    const ta = $("#msg-input"); if (!ta) return
+    const label = "@" + nameOf(uid); S.labels.set(label, `<@${uid}>`)
+    ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + label + " "; ta.focus(); autosize(ta)
+  })
+}
+
+async function pinsDialog() {
+  const ids = Object.keys(S.pins)
+  const el = openModal({ title: "Připnuté zprávy", body: `<div class="pins" id="pins-body">${ids.length ? '<div class="spinner sm"></div>' : '<p class="muted pad">Zatím nic nepřipnuto. Zprávu připnete v její nabídce.</p>'}</div>` })
+  if (!ids.length) return
+  const msgs = []
+  for (const id of ids) { const m = S.msgs.get(id) || (await F.get(R(`messages/${S.rid}/${id}`)).then(s => s.exists() ? { id, ...s.val() } : null).catch(() => null)); if (m) msgs.push(m) }
+  msgs.sort((a, b) => b.ts - a.ts)
+  $("#pins-body", el).innerHTML = msgs.map(m => `<button class="pin-row" data-act="pin-go" data-mid="${esc(m.id)}">${avatar(m.uid, "sm")}<span><b>${esc(nameOf(m.uid))}</b> <small>${esc(fmtRel(m.ts))}</small><br>${esc(snippet(m.text, 160))}</span></button>`).join("") || '<p class="muted pad">Připnuté zprávy už neexistují.</p>'
+}
+
+async function searchDialog() {
+  const el = openModal({ title: "Hledat v " + (S.rooms[S.rid]?.type === "thread" ? "tomto vláknu" : "#" + S.rooms[S.rid]?.name), body: `<label class="fld"><input id="f-q" type="search" placeholder="Hledaný text nebo jméno autora" autofocus></label><div class="results" id="f-res"><p class="muted pad">Načítám zprávy…</p></div>` })
+  let all = []
+  try {
+    const snap = await F.get(F.query(R("messages/" + S.rid), F.orderByKey(), F.limitToLast(1000)))
+    snap.forEach(c => { all.push({ id: c.key, ...c.val() }) })
+  } catch (e) { return fail(e) }
+  const draw = () => {
+    const q = fold($("#f-q", el).value.trim())
+    const hits = q.length < 2 ? [] : all.filter(m => fold(snippet(m.text, 4000)).includes(q) || fold(nameOf(m.uid)).includes(q)).reverse().slice(0, 60)
+    $("#f-res", el).innerHTML = q.length < 2 ? `<p class="muted pad">Zadejte aspoň dva znaky. Prohledá se ${all.length} ${plural(all.length, "zpráva", "zprávy", "zpráv")}.</p>` : (hits.length ? hits.map(m => `<button class="pin-row" data-act="pin-go" data-mid="${esc(m.id)}">${avatar(m.uid, "sm")}<span><b>${esc(nameOf(m.uid))}</b> <small>${esc(fmtDay(m.ts))} ${esc(fmtTime(m.ts))}</small><br>${esc(snippet(m.text, 160))}</span></button>`).join("") : `<p class="muted pad">Nic nenalezeno.</p>`)
+  }
+  draw(); $("#f-q", el).addEventListener("input", debounce(draw, 120))
+}
+
+function quickDialog() {
+  const rooms = channels().filter(c => !c.archived).flatMap(c => [c, ...threadsOf(c.id).filter(t => !t.archived)])
+  const el = openModal({ title: "Najít kanál nebo vlákno", body: `<label class="fld"><input id="f-q" type="search" placeholder="Začněte psát…" autofocus></label><div class="results" id="f-res"></div>` })
+  let idx = 0, cur = []
+  const draw = () => {
+    const q = fold($("#f-q", el).value.trim())
+    cur = rooms.filter(r => !q || fold(r.name).includes(q)).slice(0, 30)
+    $("#f-res", el).innerHTML = cur.map((r, i) => `<button class="pick-row${i === idx ? " on" : ""}" data-act="quick-go" data-rid="${esc(r.id)}">${ic(r.type === "thread" ? "threads" : "hash")}<span>${esc(r.name)}${r.type === "thread" ? `<small>v #${esc(S.rooms[r.cid]?.name || "")}</small>` : ""}</span></button>`).join("") || `<p class="muted pad">Nic nenalezeno.</p>`
+  }
+  draw()
+  $("#f-q", el).addEventListener("input", () => { idx = 0; draw() })
+  $("#f-q", el).addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { idx = Math.min(cur.length - 1, idx + 1); draw(); e.preventDefault() }
+    if (e.key === "ArrowUp") { idx = Math.max(0, idx - 1); draw(); e.preventDefault() }
+    if (e.key === "Enter" && cur[idx]) { closeModal(el); setHash("#/" + cur[idx].id) }
+  })
+}
+
+// ── Nastavení ───────────────────────────────────────────────────────
+function settingsDialog() {
+  const perm = "Notification" in window ? Notification.permission : "unsupported"
+  const pushOn = !!S.prefs.push
+  const mutedRooms = Object.keys(S.prefs.muted || {}).filter(r => S.rooms[r])
+  const v = globalThis.TEN_VERSION?.version || ""
+  const el = openModal({
+    title: "Nastavení", body: `
+    <div class="who">${avatar(S.uid, "lg")}<div><b>${esc(nameOf(S.uid))}</b><small>${esc(S.email)}</small><small>${esc(ROLE_CS[S.role] || S.role)}</small></div></div>
+    <h3 class="sec2">Vzhled</h3>
+    <div class="seg wide" role="radiogroup" aria-label="Motiv">${[["auto", "Podle zařízení"], ["light", "Světlý"], ["dark", "Tmavý"]].map(([k, l]) => `<button role="radio" aria-checked="${S.themePref === k}" class="${S.themePref === k ? "on" : ""}" data-act="theme" data-t="${k}">${l}</button>`).join("")}</div>
+    <h3 class="sec2">Oznámení</h3>
+    <div class="set-row"><div><b>Oznámení na tomto zařízení</b><small>${perm === "unsupported" ? "Prohlížeč oznámení nepodporuje. Na iPhonu nejdřív přidejte aplikaci na plochu." : perm === "denied" ? "Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu." : "Zmínky, odpovědi a sledovaná vlákna i při zavřené aplikaci."}</small></div>
+      <button class="switch${pushOn ? " on" : ""}" role="switch" aria-checked="${pushOn}" data-act="push-toggle" ${perm === "unsupported" || perm === "denied" ? "disabled" : ""} aria-label="Oznámení na tomto zařízení"><i></i></button></div>
+    ${mutedRooms.length ? `<h3 class="sec2">Ztlumené místnosti</h3>${mutedRooms.map(r => `<div class="set-row"><div><b>${esc(roomTitle({ ...S.rooms[r] }))}</b></div><button class="btn sm" data-act="unmute" data-rid="${esc(r)}">Zapnout</button></div>`).join("")}` : ""}
+    <h3 class="sec2">Další aplikace 10men</h3>
+    <div class="links">${[["10base", "https://app.10men.cz"], ["10space", "https://space.10men.cz"], ["10korun", "https://cash.10men.cz"], ["Marek", "https://marek.10men.cz"]].map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(n)}${ic("external")}</a>`).join("")}</div>
+    ${isMod() ? `<h3 class="sec2">Správa</h3><div class="links"><button class="btn" data-act="new-channel">Nový kanál</button></div>` : ""}
+    <p class="ver">10chat ${esc(v)}</p>`,
+    actions: `<button class="btn danger" data-act="logout">Odhlásit se</button><button class="btn primary" data-act="close-modal">Hotovo</button>`
+  })
+  return el
+}
+function applyTheme() {
+  const dark = S.themePref === "dark" || (S.themePref === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)
+  document.documentElement.classList.toggle("dark", dark); document.body.classList.toggle("dark", dark)
+  $("#theme-color")?.setAttribute("content", dark ? "#000000" : "#f2f2f7")
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (S.themePref === "auto") applyTheme() })
+
+// ═══════════════════════════════════════════════════════════════════
+// Oznámení: service worker, push, místní oznámení
+// ═══════════════════════════════════════════════════════════════════
+let swReg = null
+async function registerSw() {
+  if (!("serviceWorker" in navigator)) return
+  try { swReg = await navigator.serviceWorker.register("sw.js", { scope: "./" }) } catch (e) { console.warn("sw", e) }
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data?.type === "open") setHash(e.data.hash) })
+}
+const b64ToU8 = s => { const p = "=".repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...b].map(c => c.charCodeAt(0))) }
+async function subHash(endpoint) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint))
+  return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("")
+}
+async function enablePush() {
+  if (!("Notification" in window)) return toast("Prohlížeč oznámení nepodporuje.")
+  const perm = await Notification.requestPermission()
+  if (perm !== "granted") { toast("Oznámení nejsou povolená."); return false }
+  await F.set(R(`prefs/${S.uid}/push`), true)
+  try {
+    if (!swReg) await registerSw()
+    const reg = await navigator.serviceWorker.ready
+    if (VAPID_PUBLIC.startsWith("__")) throw new Error("no vapid")
+    let sub = await reg.pushManager.getSubscription()
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID_PUBLIC) })
+    const j = sub.toJSON()
+    await F.set(R(`push/${S.uid}/${await subHash(j.endpoint)}`), { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: clip(navigator.userAgent, 120), ts: F.serverTimestamp() })
+  } catch (e) { console.warn("push", e); toast("Oznámení fungují, dokud je aplikace otevřená. Push při zavřené aplikaci zatím není zapnutý na serveru.", 5000) }
+  return true
+}
+async function disablePush() {
+  await F.set(R(`prefs/${S.uid}/push`), null)
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription()
+    if (sub) { await F.remove(R(`push/${S.uid}/${await subHash(sub.endpoint)}`)).catch(() => {}); await sub.unsubscribe() }
+  } catch {}
+}
+function localNotify(n) {
+  if (!S.prefs.push || muted(n.rid) || !("Notification" in window) || Notification.permission !== "granted") return
+  if (document.visibilityState === "visible" && S.rid === n.rid) return
+  const body = `${n.s || ""}`, title = `${nameOf(n.from)} · ${n.rn || "10chat"}`
+  const opts = { body, tag: n.id, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { hash: `#/${n.rid}${n.mid ? "/" + n.mid : ""}` } }
+  try { (swReg ? swReg.showNotification(title, opts) : Promise.resolve(new Notification(title, opts))) } catch {}
+}
+
+// ── Kontrola nové verze ─────────────────────────────────────────────
+function startVersionCheck() {
+  const check = async () => {
+    try {
+      const t = await fetch("version.js?" + Date.now(), { cache: "no-store" }).then(r => r.text())
+      const nv = (t.match(/version:\s*"([\d.]+)"/) || [])[1], cv = globalThis.TEN_VERSION?.version
+      if (nv && cv && nv !== cv) {
+        const [a, b] = [nv, cv].map(x => x.split(".").map(Number))
+        if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) toast(`Je dostupná nová verze ${nv}. Obnovte stránku.`, 8000)
+      }
+    } catch {}
+  }
+  setTimeout(check, 20000); setInterval(check, 30 * 60 * 1000)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Události
+// ═══════════════════════════════════════════════════════════════════
+const msgOf = el => S.msgs.get(el.closest("[data-mid]")?.dataset.mid || el.dataset.mid)
+
+const ACTIONS = {
+  login, logout,
+  "close-modal": () => closeModal(),
+  "close-pop": closePop,
+  "open-room": el => { setHash("#/" + el.dataset.rid); S.panel = "rooms" },
+  back: () => { setHash("#/") },
+  tab: el => { S.panel = el.dataset.tab; if (S.panel === "rooms" && S.rid && !isDesktop()) closeRoom(); renderChrome() },
+  panel: el => { S.panel = S.panel === el.dataset.panel ? "rooms" : el.dataset.panel; renderChrome() },
+  "tab-room": el => { S.tab = el.dataset.tab; renderHead(); renderMessages(false, S.tab === "messages") },
+  quick: quickDialog, settings: settingsDialog, search: searchDialog, pins: pinsDialog,
+  "room-menu": el => roomMenu(el),
+  "msg-menu": el => { const m = msgOf(el); m && msgMenu(el, m) },
+  reply: el => { const m = msgOf(el); m && startReply(m) },
+  react: el => toggleReaction(el.dataset.mid, el.dataset.e),
+  "quick-react": el => { closeModal(); closePop(); toggleReaction(el.dataset.mid, el.dataset.e) },
+  "react-pick": el => openEmojiPicker(el, el.dataset.mid),
+  jump: el => jumpTo(el.dataset.mid),
+  "open-ref": el => {
+    const { rid, mid, nid } = el.dataset
+    if (nid && S.inbox[nid] && !S.inbox[nid].read) F.set(R(`inbox/${S.uid}/${nid}/read`), true).catch(() => {})
+    S.panel = "rooms"; closeModal()
+    setHash("#/" + rid + (mid ? "/" + mid : "")); if (rid === S.rid && mid) jumpTo(mid)
+  },
+  "pin-go": el => { closeModal(); jumpTo(el.dataset.mid) },
+  "quick-go": el => { closeModal(); setHash("#/" + el.dataset.rid) },
+  older: () => loadOlder(),
+  "to-bottom": () => { stickBottom(); S.newBelow = 0; renderJump(); markRead() },
+  "new-thread": () => { if (S.rooms[S.rid]?.type === "channel") threadDialog(null) },
+  "new-channel": () => { closeModal(); channelDialog(null) },
+  seed: seedChannels,
+  "toggle-archive": () => { S.showArchive = !S.showArchive; renderRooms() },
+  "cancel-banner": () => { if (S.editing) cancelEdit(); else { S.replyTo = null; renderComposer(true) } },
+  reopen: () => setArchived(S.rid, false),
+  profile: el => profileDialog(el.dataset.uid),
+  "read-all": () => { const upd = {}; inboxArr().forEach(n => { if (!n.read) upd[`inbox/${S.uid}/${n.id}/read`] = true }); F.update(R(""), upd).catch(fail) },
+  "ac-pick": el => pickAc(+el.dataset.i),
+  "comp-at": () => { const ta = $("#msg-input"); if (!ta) return; ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@"; ta.focus(); ta.dispatchEvent(new Event("input")) },
+  theme: el => { S.themePref = el.dataset.t; lsSet("10chat_theme", S.themePref); applyTheme(); $$("[data-act=theme]").forEach(b => { const on = b.dataset.t === S.themePref; b.classList.toggle("on", on); b.setAttribute("aria-checked", on) }) },
+  "push-toggle": async el => { const on = el.classList.contains("on"); if (on) await disablePush(); else if (!(await enablePush())) return; el.classList.toggle("on", !on); el.setAttribute("aria-checked", String(!on)) },
+  unmute: el => toggleMute(el.dataset.rid).then(() => { el.closest(".set-row")?.remove() })
+}
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]")
+  if (el && ACTIONS[el.dataset.act]) {
+    if (el.tagName === "A") e.preventDefault()
+    ACTIONS[el.dataset.act](el, e); return
+  }
+  const mention = e.target.closest(".mention[data-uid]")
+  if (mention) return profileDialog(mention.dataset.uid)
+  // klepnutí na zprávu na dotykovém zařízení otevře nabídku akcí
+  const msg = e.target.closest(".msg")
+  if (msg && isTouch() && !isDesktop() && !e.target.closest("a, button, .mention, img")) { const m = S.msgs.get(msg.dataset.mid); if (m) msgMenu(msg, m) }
+})
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (S.ready.all) quickDialog(); return }
+  if (e.key === "Escape") { if ($("#pop-root").classList.contains("on")) return closePop(); if (modalStack.length) return closeModal() }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".mention[data-uid]")) { e.preventDefault(); profileDialog(e.target.dataset.uid) }
+})
+$("#list").addEventListener("scroll", () => { if (atBottom()) { S.newBelow = 0; markRead() } renderJump() }, { passive: true })
+addEventListener("focus", markRead)
+addEventListener("hashchange", () => { closePop() })
+
+// ladicí a testovací přístup (jen čtení stavu)
+globalThis.__chat = { S }
