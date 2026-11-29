@@ -640,16 +640,20 @@ function msgHtml(m, prev) {
   const ths = roomsArr().filter(r => r.type === "thread" && r.starter?.mid === m.id && canRead(r))
   const imgs = imageUrls(m.text).map(u => `<a class="img-prev" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Obrázek z odkazu" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>`).join("")
   const text = m.text ? `<div class="msg-text">${renderText(m.text, textCtx())}</div>` : ""
-  const quote = m.replyTo ? `<button class="msg-quote" data-act="jump" data-mid="${esc(m.replyTo)}">${ic("reply")}<span><b>${esc(nameOf(m.ru))}</b> ${esc(S.msgs.get(m.replyTo)?.text !== undefined ? snippet(S.msgs.get(m.replyTo).text, 100) : (m.rs || "Původní zpráva"))}</span></button>` : ""
+  const orig = m.replyTo ? S.msgs.get(m.replyTo) : null
+  const qName = m.ru === S.uid ? "Vy" : nameOf(m.ru)
+  const quote = m.replyTo ? `<button class="msg-quote${m.ru === S.uid ? " to-me" : ""}" data-act="jump" data-mid="${esc(m.replyTo)}" aria-label="Odpověď na zprávu od ${esc(qName)}, přejít na původní zprávu"><b>${esc(qName)}</b><span>${esc(orig?.text !== undefined ? snippet(orig.text, 140) : (m.rs || "Původní zpráva"))}</span></button>` : ""
   const pinned = S.pins[m.id] ? `<span class="pinned" title="Připnuto">${ic("pin")}</span>` : ""
   const role = roleOf(m.uid)
   const roleChip = role === "ADMIN" || role === "Owner" || role === "ART" ? `<span class="role-chip">${esc(role === "ART" ? "Umělecký vedoucí" : "Správce")}</span>` : ""
+  const foot = `<span class="msg-foot">${pinned}${m.edited ? `<span class="edited">upraveno</span>` : ""}<time datetime="${m.ts ? new Date(m.ts).toISOString() : ""}">${esc(fmtTime(m.ts))}</time></span>`
+  const head = !mine && !compact ? `<div class="msg-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(m.uid)}">${esc(nameOf(m.uid))}</button>${roleChip}</div>` : ""
   return `<article class="msg${compact ? " compact" : ""}${mine ? " mine" : ""}${mentioned ? " mentioned" : ""}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}" tabindex="0" aria-label="Zpráva od ${esc(nameOf(m.uid))}">
-    <div class="msg-av">${compact ? `<time class="hover-time">${fmtTime(m.ts)}</time>` : `<button class="plain" data-act="profile" data-uid="${esc(m.uid)}" aria-label="Profil: ${esc(nameOf(m.uid))}">${avatar(m.uid)}</button>`}</div>
+    ${mine ? "" : `<div class="msg-av">${compact ? "" : `<button class="plain" data-act="profile" data-uid="${esc(m.uid)}" aria-label="Profil: ${esc(nameOf(m.uid))}">${avatar(m.uid)}</button>`}</div>`}
     <div class="msg-main">
-      ${compact ? "" : `<div class="msg-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(m.uid)}">${esc(nameOf(m.uid))}</button>${roleChip}<time datetime="${m.ts ? new Date(m.ts).toISOString() : ""}">${esc(fmtTime(m.ts))}</time>${pinned}</div>`}
-      ${quote}${text}${imgs}${m.ref ? refHtml(m.ref) : ""}
-      ${m.edited ? `<span class="edited">(upraveno)</span>` : ""}
+      <div class="bubble">
+        ${head}${quote}${text}${imgs}${m.ref ? refHtml(m.ref) : ""}${foot}
+      </div>
       ${reactions.length ? `<div class="reacts">${reactions.join("")}<button class="react add" data-act="react-pick" data-mid="${esc(m.id)}" aria-label="Přidat reakci">${ic("smile")}</button></div>` : ""}
       ${ths.map(t => `<button class="thread-chip" data-act="open-room" data-rid="${esc(t.id)}">${ic("threads")}<b>${esc(t.name)}</b><span>${t.count || 0} ${plural(t.count || 0, "odpověď", "odpovědi", "odpovědí")}${t.lastAt ? " · " + esc(fmtRel(t.lastAt)) : ""}</span>${ic("chevron")}</button>`).join("")}
     </div>
@@ -702,7 +706,7 @@ function renderComposer(force) {
   composedFor = S.rid
   let banner = ""
   if (S.editing) banner = `<div class="banner">${ic("edit")}<span>Úprava zprávy</span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit úpravu">${ic("close")}</button></div>`
-  else if (S.replyTo) banner = `<div class="banner">${ic("reply")}<span>Odpověď pro <b>${esc(nameOf(S.replyTo.uid))}</b>: ${esc(snippet(S.replyTo.text, 80))}</span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit odpověď">${ic("close")}</button></div>`
+  else if (S.replyTo) banner = `<div class="banner reply-banner"><span class="msg-quote"><b>Odpověď pro ${esc(S.replyTo.uid === S.uid ? "sebe" : nameOf(S.replyTo.uid))}</b><span>${esc(snippet(S.replyTo.text, 100))}</span></span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit odpověď">${ic("close")}</button></div>`
   if (!canWrite()) { el.innerHTML = `<div class="readonly">${ic("lock")}<span>Jako host můžete zprávy jen číst.</span></div>`; return }
   if (room.archived) {
     el.innerHTML = `<div class="readonly">${ic("archive")}<span>${room.type === "thread" ? "Vlákno je uzavřené." : "Kanál je v archivu."}</span>${(isMod() || room.createdBy === S.uid) ? `<button class="btn" data-act="reopen">Znovu otevřít</button>` : ""}</div>`; return
