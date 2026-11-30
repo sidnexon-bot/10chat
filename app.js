@@ -1,5 +1,6 @@
 // 10chat – chat skupiny 10men. Databáze i přihlášení jsou stejné jako v ostatních aplikacích (Firebase base-39f52).
 import * as F from "./firebase.js"
+import * as M from "./media.js"
 import { esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
 
 const R = p => F.ref(F.db, "chat/" + p)
@@ -30,7 +31,7 @@ const S = {
   ready: { rooms: false }, panel: "rooms", rid: null, jump: null, tab: "messages",
   msgs: new Map(), reactions: {}, pins: {}, typing: {}, followers: {}, hasMore: false, oldest: null,
   replyTo: null, editing: null, lastReadOpen: 0, draft: {}, labels: new Map(), bootTs: Date.now(), newBelow: 0,
-  unsubs: [], token: 0, themePref: "auto", showArchive: false
+  unsubs: [], token: 0, themePref: "auto", showArchive: false, pend: {}, stickers: {}
 }
 const lsGet = (k, d = null) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
@@ -64,6 +65,7 @@ const textCtx = () => ({
   meInGroup: k => { const g = groupDef(k), m = S.byEmail[S.email]; return !!(g && m && g.test({ ...m, role: S.role })) }
 })
 const snippet = (t, n) => plainSnippet(t, textCtx(), n)
+const msgPreview = (m, n = 100) => snippet(m.text, n) || M.mediaLabel(m)
 
 // ── Místnosti: kanály a vlákna ──────────────────────────────────────
 const roomsArr = () => Object.entries(S.rooms).map(([id, r]) => ({ id, ...r }))
@@ -174,6 +176,7 @@ function listen() {
   F.onValue(R("prefs/" + S.uid), s => { S.prefs = s.val() || {}; renderRooms(); renderHead() })
   F.onValue(R("follows/" + S.uid), s => { S.follows = s.val() || {}; renderRooms(); renderHead() })
   F.onValue(R("presence"), s => { S.presence = s.val() || {}; renderMembers() })
+  F.onValue(R("stickers"), s => { S.stickers = s.val() || {}; refreshPicker() }, () => {})
   F.onValue(F.ref(F.db, ".info/connected"), s => {
     if (s.val() !== true) return
     const p = R("presence/" + S.uid)
@@ -361,20 +364,25 @@ async function sendMessage(text, extra = {}) {
   const room = S.rooms[rid]
   if (!room || !canWrite()) return false
   text = tokenize(String(text || "")).trim()
-  if (!text && !extra.ref) return false
+  const media = !!(extra.att?.length || extra.gif || extra.st)
+  if (!text && !extra.ref && !media) return false
   if (text.length > MAX_TEXT) { toast(`Zpráva je příliš dlouhá (nejvýše ${MAX_TEXT} znaků).`); return false }
   const key = F.push(R("messages/" + rid)).key
   const msg = { uid: S.uid, text, ts: F.serverTimestamp() }
   const mentions = parseMentions(text)
   if (Object.keys(mentions).length) msg.mentions = mentions
   const reply = extra.replyTo
-  if (reply) { msg.replyTo = reply.id; msg.ru = reply.uid; msg.rs = clip(snippet(reply.text, 100), 100) }
+  if (reply) { msg.replyTo = reply.id; msg.ru = reply.uid; msg.rs = clip(msgPreview(reply), 100) }
   if (extra.ref) msg.ref = extra.ref
+  if (extra.att?.length) msg.att = extra.att.map(a => Object.fromEntries(Object.entries({ u: a.u, n: a.n, m: a.m || "", s: a.s, w: a.w || null, h: a.h || null }).filter(([, v]) => v !== null)))
+  if (extra.gif) msg.gif = extra.gif
+  if (extra.st) msg.st = extra.st
+  const label = text ? "" : M.mediaLabel(msg)
   const upd = {}
   upd["messages/" + rid + "/" + key] = msg
   upd["rooms/" + rid + "/lastAt"] = F.serverTimestamp()
   upd["rooms/" + rid + "/lastBy"] = S.uid
-  upd["rooms/" + rid + "/lastS"] = clip(snippet(text || (extra.ref ? "Sdílená zpráva" : ""), 90), 90)
+  upd["rooms/" + rid + "/lastS"] = clip(snippet(text || (extra.ref ? "Sdílená zpráva" : label), 90), 90)
   upd["rooms/" + rid + "/count"] = F.increment(1)
   upd["reads/" + S.uid + "/" + rid] = F.serverTimestamp()
   if (room.type === "thread") { upd["followers/" + rid + "/" + S.uid] = true; upd["follows/" + S.uid + "/" + rid] = true }
@@ -383,7 +391,7 @@ async function sendMessage(text, extra = {}) {
   const rname = room.type === "thread" ? room.name : "# " + room.name
   for (const [uid, kind] of rec) {
     const nk = F.push(R("inbox/" + uid)).key
-    upd["inbox/" + uid + "/" + nk] = { kind, from: S.uid, rid, mid: key, ts: F.serverTimestamp(), s: clip(snippet(text, 120), 120), rn: clip(rname, 60), read: false }
+    upd["inbox/" + uid + "/" + nk] = { kind, from: S.uid, rid, mid: key, ts: F.serverTimestamp(), s: clip(snippet(text, 120) || label, 120), rn: clip(rname, 60), read: false }
   }
   try {
     await F.update(R(""), upd)
@@ -395,13 +403,18 @@ async function submitComposer() {
   const ta = $("#msg-input"); if (!ta) return
   const text = ta.value
   if (S.editing) return submitEdit(text)
-  if (!text.trim()) return
+  const pend = S.pend[S.rid] || []
+  if (pend.some(i => i.status === "up")) return toast("Počkejte, soubory se ještě nahrávají.")
+  if (pend.some(i => i.status === "err") && !pend.some(i => i.status === "ok") && !text.trim()) return toast("Nahrání se nezdařilo. Odstraňte soubor a zkuste to znovu.")
+  const att = pend.filter(i => i.status === "ok").map(i => i.file)
+  if (!text.trim() && !att.length) return
   const room = S.rooms[S.rid]
   if (room?.archived) return toast("Vlákno je uzavřené.")
   const btn = $("#btn-send"); if (btn) btn.disabled = true
-  const ok = await sendMessage(text, { replyTo: S.replyTo })
+  const ok = await sendMessage(text, { replyTo: S.replyTo, att })
   if (btn) btn.disabled = false
   if (!ok) return
+  clearPending(S.rid)
   ta.value = ""; delete S.draft[S.rid]; S.replyTo = null; S.labels.clear()
   stopTyping(); autosize(ta); renderComposer(true); stickBottom()
 }
@@ -409,7 +422,7 @@ async function submitComposer() {
 async function submitEdit(raw) {
   const m = S.editing; if (!m) return
   const text = tokenize(raw).trim()
-  if (!text) return toast("Zpráva nesmí být prázdná. Chcete-li ji odstranit, použijte Smazat.")
+  if (!text && !(m.att || m.gif || m.st)) return toast("Zpráva nesmí být prázdná. Chcete-li ji odstranit, použijte Smazat.")
   if (text === m.text) return cancelEdit()
   try {
     await F.update(R("messages/" + S.rid + "/" + m.id), { text, edited: F.serverTimestamp(), mentions: Object.keys(parseMentions(text)).length ? parseMentions(text) : null })
@@ -460,7 +473,7 @@ async function shareTo(targetRid, ref, comment) {
   if (key) toast("Sdíleno do " + roomTitle({ ...S.rooms[targetRid] }))
   return key
 }
-const refForMessage = m => ({ t: "msg", rid: S.rid, mid: m.id, u: m.uid, s: clip(snippet(m.text, 160), 160), n: clip(S.rooms[S.rid]?.name || "", 60) })
+const refForMessage = m => ({ t: "msg", rid: S.rid, mid: m.id, u: m.uid, s: clip(msgPreview(m, 160), 160), n: clip(S.rooms[S.rid]?.name || "", 60) })
 const refForRoom = rid => ({ t: "room", rid, n: clip(S.rooms[rid]?.name || "", 60) })
 
 async function toggleFollow(rid) {
@@ -640,19 +653,21 @@ function msgHtml(m, prev) {
   const ths = roomsArr().filter(r => r.type === "thread" && r.starter?.mid === m.id && canRead(r))
   const imgs = imageUrls(m.text).map(u => `<a class="img-prev" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Obrázek z odkazu" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>`).join("")
   const text = m.text ? `<div class="msg-text">${renderText(m.text, textCtx())}</div>` : ""
+  const media = M.attHtml(m.att) + M.gifHtml(m.gif) + M.stickerHtml(m.st)
+  const stickerOnly = !!m.st && !m.text && !m.att && !m.gif && !m.ref && !m.replyTo
   const orig = m.replyTo ? S.msgs.get(m.replyTo) : null
   const qName = m.ru === S.uid ? "Vy" : nameOf(m.ru)
-  const quote = m.replyTo ? `<button class="msg-quote${m.ru === S.uid ? " to-me" : ""}" data-act="jump" data-mid="${esc(m.replyTo)}" aria-label="Odpověď na zprávu od ${esc(qName)}, přejít na původní zprávu"><b>${esc(qName)}</b><span>${esc(orig?.text !== undefined ? snippet(orig.text, 140) : (m.rs || "Původní zpráva"))}</span></button>` : ""
+  const quote = m.replyTo ? `<button class="msg-quote${m.ru === S.uid ? " to-me" : ""}" data-act="jump" data-mid="${esc(m.replyTo)}" aria-label="Odpověď na zprávu od ${esc(qName)}, přejít na původní zprávu"><b>${esc(qName)}</b><span>${esc(orig ? msgPreview(orig, 140) : (m.rs || "Původní zpráva"))}</span></button>` : ""
   const pinned = S.pins[m.id] ? `<span class="pinned" title="Připnuto">${ic("pin")}</span>` : ""
   const role = roleOf(m.uid)
   const roleChip = role === "ADMIN" || role === "Owner" || role === "ART" ? `<span class="role-chip">${esc(role === "ART" ? "Umělecký vedoucí" : "Správce")}</span>` : ""
   const foot = `<span class="msg-foot">${pinned}${m.edited ? `<span class="edited">upraveno</span>` : ""}<time datetime="${m.ts ? new Date(m.ts).toISOString() : ""}">${esc(fmtTime(m.ts))}</time></span>`
   const head = !mine && !compact ? `<div class="msg-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(m.uid)}">${esc(nameOf(m.uid))}</button>${roleChip}</div>` : ""
-  return `<article class="msg${compact ? " compact" : ""}${mine ? " mine" : ""}${mentioned ? " mentioned" : ""}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}" tabindex="0" aria-label="Zpráva od ${esc(nameOf(m.uid))}">
+  return `<article class="msg${compact ? " compact" : ""}${mine ? " mine" : ""}${stickerOnly ? " sticker-only" : ""}${mentioned ? " mentioned" : ""}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}" tabindex="0" aria-label="Zpráva od ${esc(nameOf(m.uid))}">
     ${mine ? "" : `<div class="msg-av">${compact ? "" : `<button class="plain" data-act="profile" data-uid="${esc(m.uid)}" aria-label="Profil: ${esc(nameOf(m.uid))}">${avatar(m.uid)}</button>`}</div>`}
     <div class="msg-main">
       <div class="bubble">
-        ${head}${quote}${text}${imgs}${m.ref ? refHtml(m.ref) : ""}${foot}
+        ${head}${quote}${text}${media}${imgs}${m.ref ? refHtml(m.ref) : ""}${foot}
       </div>
       ${reactions.length ? `<div class="reacts">${reactions.join("")}<button class="react add" data-act="react-pick" data-mid="${esc(m.id)}" aria-label="Přidat reakci">${ic("smile")}</button></div>` : ""}
       ${ths.map(t => `<button class="thread-chip" data-act="open-room" data-rid="${esc(t.id)}">${ic("threads")}<b>${esc(t.name)}</b><span>${t.count || 0} ${plural(t.count || 0, "odpověď", "odpovědi", "odpovědí")}${t.lastAt ? " · " + esc(fmtRel(t.lastAt)) : ""}</span>${ic("chevron")}</button>`).join("")}
@@ -686,7 +701,8 @@ function threadListHtml(room) {
 }
 
 function flash(el) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2200) }
-function stickBottom() { const l = $("#list"); if (l) l.scrollTop = l.scrollHeight }
+let pinned = true   // seznam je u dna; načtené obrázky ho pak udrží dole, i když zvětší zprávy
+function stickBottom() { const l = $("#list"); if (l) { l.scrollTop = l.scrollHeight; pinned = true } }
 
 async function jumpTo(mid) {
   if (!S.msgs.has(mid)) { try { await loadUntil(mid, S.token) } catch {} ; await new Promise(r => { renderMessages(true); requestAnimationFrame(() => requestAnimationFrame(r)) }) }
@@ -706,15 +722,17 @@ function renderComposer(force) {
   composedFor = S.rid
   let banner = ""
   if (S.editing) banner = `<div class="banner">${ic("edit")}<span>Úprava zprávy</span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit úpravu">${ic("close")}</button></div>`
-  else if (S.replyTo) banner = `<div class="banner reply-banner"><span class="msg-quote"><b>Odpověď pro ${esc(S.replyTo.uid === S.uid ? "sebe" : nameOf(S.replyTo.uid))}</b><span>${esc(snippet(S.replyTo.text, 100))}</span></span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit odpověď">${ic("close")}</button></div>`
+  else if (S.replyTo) banner = `<div class="banner reply-banner"><span class="msg-quote"><b>Odpověď pro ${esc(S.replyTo.uid === S.uid ? "sebe" : nameOf(S.replyTo.uid))}</b><span>${esc(msgPreview(S.replyTo))}</span></span><button class="icon-btn sm" data-act="cancel-banner" aria-label="Zrušit odpověď">${ic("close")}</button></div>`
   if (!canWrite()) { el.innerHTML = `<div class="readonly">${ic("lock")}<span>Jako host můžete zprávy jen číst.</span></div>`; return }
   if (room.archived) {
     el.innerHTML = `<div class="readonly">${ic("archive")}<span>${room.type === "thread" ? "Vlákno je uzavřené." : "Kanál je v archivu."}</span>${(isMod() || room.createdBy === S.uid) ? `<button class="btn" data-act="reopen">Znovu otevřít</button>` : ""}</div>`; return
   }
-  el.innerHTML = `${banner}<div class="ac hidden" id="ac" role="listbox" aria-label="Návrhy"></div>
+  el.innerHTML = `${banner}<div class="tray hidden" id="tray" aria-live="polite"></div><div class="ac hidden" id="ac" role="listbox" aria-label="Návrhy"></div>
     <form class="comp" id="comp-form" autocomplete="off">
       <button type="button" class="icon-btn" data-act="comp-at" aria-label="Zmínit člena nebo kanál" title="Zmínit (@)">${ic("at")}</button>
+      ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="attach" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button><input type="file" id="file-in" multiple hidden>`}
       <textarea id="msg-input" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(room.type === "thread" ? "Napsat do vlákna " + room.name : "Napsat do #" + room.name)}" aria-label="Zpráva" enterkeyhint="send"></textarea>
+      ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="media-pick" aria-label="Samolepky a GIFy" title="Samolepky a GIFy">${ic("sticker")}</button>`}
       <button type="submit" class="icon-btn send" id="btn-send" aria-label="Odeslat" title="Odeslat">${ic("send")}</button>
     </form>`
   const ta = $("#msg-input")
@@ -724,10 +742,157 @@ function renderComposer(force) {
   ta.addEventListener("keydown", onComposerKey)
   ta.addEventListener("blur", () => { saveDraft(); stopTyping() })
   $("#comp-form").addEventListener("submit", e => { e.preventDefault(); submitComposer() })
+  const fin = $("#file-in"); if (fin) fin.addEventListener("change", () => { addFiles([...fin.files]); fin.value = "" })
+  ta.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length && !S.editing) { e.preventDefault(); addFiles(fs) } })
+  renderTray()
   if (S.editing || S.replyTo) ta.focus()
 }
 function saveDraft() { const ta = $("#msg-input"); if (ta && S.rid && !S.editing) { S.draft[S.rid] = ta.value } }
 function autosize(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 180) + "px" }
+
+// ── Přílohy, samolepky a GIFy ───────────────────────────────────────
+function addFiles(files) {
+  if (!canWrite() || S.editing || !files.length) return
+  const rid = S.rid, list = S.pend[rid] || (S.pend[rid] = [])
+  for (const f of files) {
+    if (list.length >= M.MAX_ATT) { toast(`Najednou lze přiložit nejvýše ${M.MAX_ATT} souborů.`); break }
+    const item = { key: Math.random().toString(36).slice(2), name: f.name || "soubor", size: f.size, status: "up", previewUrl: /^image\//.test(f.type) ? URL.createObjectURL(f) : "" }
+    list.push(item)
+    uploadItem(rid, item, f)
+  }
+  renderTray()
+}
+async function uploadItem(rid, item, f) {
+  try {
+    const p = await M.prepareFile(f)
+    item.name = p.name; item.size = p.blob.size
+    if (p.blob.size > M.MAX_FILE) throw new Error(`Soubor je větší než ${M.MAX_FILE / 1048576} MB.`)
+    const r = await M.upload(S.user, p.blob, { kind: "file", rid, name: p.name })
+    item.file = { u: r.url, n: r.name, m: r.mime || "", s: r.size, w: p.w, h: p.h }
+    item.status = "ok"
+  } catch (e) { console.warn(e); item.status = "err"; item.err = e.message || "Nahrání se nezdařilo" }
+  if (rid === S.rid && (S.pend[rid] || []).includes(item)) renderTray()
+}
+function clearPending(rid) { (S.pend[rid] || []).forEach(i => i.previewUrl && URL.revokeObjectURL(i.previewUrl)); delete S.pend[rid]; renderTray() }
+function renderTray() {
+  const el = $("#tray"); if (!el) return
+  const list = S.pend[S.rid] || []
+  show(el, list.length > 0)
+  el.innerHTML = list.map(i => `<div class="tray-item ${i.status}">${i.previewUrl ? `<img src="${esc(i.previewUrl)}" alt="">` : `<span class="tray-ic">${ic("file")}</span>`}
+    <span class="tray-name"><b>${esc(i.name)}</b><small>${i.status === "up" ? "Nahrávám…" : i.status === "err" ? esc(i.err) : esc(M.fmtSize(i.size))}</small></span>
+    <button type="button" class="icon-btn sm" data-act="tray-del" data-k="${esc(i.key)}" aria-label="Odebrat ${esc(i.name)}">${ic("close")}</button></div>`).join("")
+}
+
+async function sendMedia(extra) {
+  const reply = S.replyTo
+  const ok = await sendMessage("", { ...extra, replyTo: reply })
+  if (!ok) return
+  if (reply) { S.replyTo = null; renderComposer(true) }
+  stickBottom()
+}
+
+let picker = null
+function openMediaPicker(anchor) {
+  if (!canWrite() || S.editing) return
+  const body = `<div class="mp"><div class="mp-tabs" role="tablist"><button type="button" role="tab" class="mp-tab on" data-tab="st" aria-selected="true">Samolepky</button><button type="button" role="tab" class="mp-tab" data-tab="gif" aria-selected="false">GIF</button></div><div class="mp-body"></div><input type="file" accept="image/*" id="mp-file" hidden></div>`
+  let host, close
+  if (!isDesktop()) { host = openModal({ title: "Samolepky a GIFy", kind: "sheet-menu mp-sheet", body, onClose: () => { picker = null } }); close = () => closeModal(host) }
+  else {
+    const root = $("#pop-root"); root.innerHTML = `<div class="pop-bg" data-act="close-pop"></div><div class="pop media" role="dialog" aria-label="Samolepky a GIFy">${body}</div>`; root.classList.add("on")
+    host = $(".pop", root); close = closePop
+  }
+  picker = { host, close, tab: "st", gif: { q: "", items: [], offset: 0, loading: false, err: "", done: false, tok: 0 } }
+  renderPicker()
+  if (isDesktop()) {   // umístit až po vykreslení obsahu, jinak se výška odhadne špatně a okno přeteče pod okraj
+    const r = anchor.getBoundingClientRect(), w = host.offsetWidth, h = host.offsetHeight
+    host.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"
+    host.style.top = Math.max(8, r.top - h - 6 >= 8 ? r.top - h - 6 : Math.min(r.bottom + 6, innerHeight - h - 8)) + "px"
+  }
+  host.addEventListener("click", onPickerClick)
+  host.addEventListener("input", e => { if (e.target.id === "mp-q") { picker.gif.q = e.target.value; debouncedGif() } })
+  $("#mp-file", host).addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) addSticker(f) })
+}
+const debouncedGif = debounce(() => loadGifs(true), 350)
+const pickerAlive = () => picker && document.body.contains(picker.host)
+function refreshPicker() { if (pickerAlive() && picker.tab === "st") renderPicker() }
+
+function renderPicker() {
+  const body = $(".mp-body", picker.host)
+  $$(".mp-tab", picker.host).forEach(b => { const on = b.dataset.tab === picker.tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on) })
+  if (picker.tab === "st") {
+    const own = Object.entries(S.stickers).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    body.innerHTML = `<h3 class="sec2">Naše samolepky</h3><div class="mp-grid st"><button type="button" class="mp-add" data-act="mp-add" aria-label="Přidat vlastní samolepku" title="Přidat vlastní samolepku">${ic("plus")}</button>
+      ${own.map(x => `<span class="mp-cell"><button type="button" class="mp-st" data-u="${esc(x.u)}" data-w="${x.w}" data-h="${x.h}" aria-label="Samolepka${x.n ? " " + esc(x.n) : ""}"><img src="${esc(x.u)}" alt="" loading="lazy"></button>${x.uid === S.uid || isMod() ? `<button type="button" class="mp-del icon-btn sm" data-id="${esc(x.id)}" aria-label="Smazat samolepku">${ic("close")}</button>` : ""}</span>`).join("")}</div>
+      ${own.length ? "" : `<p class="mp-hint">Zatím tu nic není. Přidejte obrázek tlačítkem +; uvidí ho všichni členové.</p>`}
+      ${M.STICKER_PACKS.map(p => `<h3 class="sec2">${esc(p.label)}</h3><div class="mp-grid e">${p.items.map(e => `<button type="button" class="mp-e" data-e="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join("")}</div>`).join("")}`
+  } else {
+    const g = picker.gif
+    body.innerHTML = `<label class="fld mp-q"><input id="mp-q" type="search" placeholder="Hledat GIF" value="${esc(g.q)}" aria-label="Hledat GIF" autocomplete="off"></label>
+      ${g.err ? `<p class="mp-hint">${esc(g.err)}</p>` : ""}
+      <div class="mp-grid g">${g.items.map(x => `<button type="button" class="mp-gif" data-u="${esc(x.u)}" data-p="${esc(x.p)}" data-w="${x.w}" data-h="${x.h}" data-t="${esc(x.t)}" aria-label="${esc(x.t || "GIF")}"><img src="${esc(x.p)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("")}</div>
+      ${g.loading ? `<p class="mp-hint">Načítám…</p>` : ""}
+      ${!g.loading && !g.err && !g.items.length ? `<p class="mp-hint">Nic nenalezeno.</p>` : ""}
+      ${!g.loading && !g.done && g.items.length ? `<button type="button" class="btn sm mp-more" data-act="mp-more">Další</button>` : ""}
+      <p class="mp-credit">Powered by GIPHY. Vlastní GIF můžete poslat i jako přílohu.</p>`
+  }
+}
+
+async function loadGifs(reset) {
+  const g = picker.gif
+  if (reset) Object.assign(g, { items: [], offset: 0, done: false, err: "" })
+  if (g.loading && !reset) return
+  const tok = ++g.tok; g.loading = true
+  const q = $("#mp-q", picker.host), had = q && document.activeElement === q
+  renderPicker(); if (had) { const n = $("#mp-q", picker.host); n.focus(); n.setSelectionRange(n.value.length, n.value.length) }
+  try {
+    const items = await M.searchGifs(S.user, g.q.trim(), g.offset)
+    if (!pickerAlive() || tok !== g.tok) return
+    g.items.push(...items); g.offset += items.length; g.done = items.length < 24
+  } catch (e) {
+    if (!pickerAlive() || tok !== g.tok) return
+    g.err = e.status === 503 ? "GIFy zatím nejsou zapnuté. Správce musí doplnit klíč Giphy." : (e.message || "GIFy se nepodařilo načíst.")
+  }
+  g.loading = false
+  const had2 = $("#mp-q", picker.host) && document.activeElement === $("#mp-q", picker.host)
+  renderPicker(); if (had2) { const n = $("#mp-q", picker.host); n.focus(); n.setSelectionRange(n.value.length, n.value.length) }
+}
+
+async function addSticker(file) {
+  const btn = $(".mp-add", picker?.host); if (btn) btn.disabled = true
+  try {
+    const p = await M.prepareSticker(file)
+    const r = await M.upload(S.user, p.blob, { kind: "sticker", name: p.name })
+    await F.set(R("stickers/" + r.id), { uid: S.uid, u: r.url, w: p.w, h: p.h, ts: F.serverTimestamp(), n: clip(p.name.replace(/\.[^.]+$/, ""), 40) })
+    toast("Samolepka přidána")
+  } catch (e) { toast(e.message || "Samolepku se nepodařilo přidat") }
+  if (btn) btn.disabled = false
+}
+
+function onPickerClick(e) {
+  const t = e.target
+  const tab = t.closest(".mp-tab")
+  if (tab) { picker.tab = tab.dataset.tab; renderPicker(); if (picker.tab === "gif" && !picker.gif.items.length && !picker.gif.err) loadGifs(true); return }
+  const del = t.closest(".mp-del")
+  if (del) { confirmDialog("Smazat samolepku?", "Zmizí z knihovny; ve starých zprávách se přestane zobrazovat.", "Smazat", true).then(ok => ok && F.remove(R("stickers/" + del.dataset.id)).catch(err => fail(err, "Smazání se nepodařilo"))); return }
+  if (t.closest(".mp-add")) return $("#mp-file", picker.host).click()
+  if (t.closest(".mp-more")) return loadGifs(false)
+  const e1 = t.closest(".mp-e"), s1 = t.closest(".mp-st"), g1 = t.closest(".mp-gif")
+  let extra = null
+  if (e1) extra = { st: { e: e1.dataset.e } }
+  else if (s1) extra = { st: { u: s1.dataset.u, w: +s1.dataset.w, h: +s1.dataset.h } }
+  else if (g1) extra = { gif: { u: g1.dataset.u, p: g1.dataset.p, w: +g1.dataset.w, h: +g1.dataset.h, ...(g1.dataset.t ? { t: g1.dataset.t } : {}) } }
+  if (!extra) return
+  picker.close(); picker = null
+  sendMedia(extra)
+}
+
+// přetažení souborů do konverzace
+{
+  const main = $("#main"), hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files")
+  main.addEventListener("dragover", e => { if (hasFiles(e) && canWrite()) { e.preventDefault(); main.classList.add("drop-on") } })
+  main.addEventListener("dragleave", e => { if (!main.contains(e.relatedTarget)) main.classList.remove("drop-on") })
+  main.addEventListener("drop", e => { main.classList.remove("drop-on"); if (hasFiles(e)) { e.preventDefault(); addFiles([...e.dataTransfer.files]) } })
+}
 
 // ── Návrhy po @ a # ─────────────────────────────────────────────────
 let acItems = [], acIdx = 0, acRange = null
@@ -888,10 +1053,10 @@ function msgMenu(anchor, m) {
     canWrite() && room.type === "channel" && { id: "thread", icon: "threads", label: "Vytvořit vlákno z této zprávy", run: () => threadDialog(m) },
     canWrite() && { id: "share", icon: "share", label: "Sdílet do jiného kanálu nebo vlákna…", run: () => shareDialog(refForMessage(m), "Sdílet zprávu") },
     { id: "link", icon: "link", label: "Kopírovat odkaz na zprávu", run: async () => toast(await copyText(roomLink(S.rid, m.id)) ? "Odkaz zkopírován" : "Kopírování se nepovedlo") },
-    { id: "copy", icon: "copy", label: "Kopírovat text", run: async () => toast(await copyText(snippet(m.text, 4000)) ? "Text zkopírován" : "Kopírování se nepovedlo") },
+    { id: "copy", icon: "copy", label: "Kopírovat text", run: async () => toast(await copyText(snippet(m.text, 4000) || M.mediaLabel(m)) ? "Text zkopírován" : "Kopírování se nepovedlo") },
     (isMod() || room.createdBy === S.uid) && { id: "pin", icon: "pin", label: S.pins[m.id] ? "Odepnout" : "Připnout", run: () => togglePin(m) },
     mine && canWrite() && { sep: true },
-    mine && canWrite() && { id: "edit", icon: "edit", label: "Upravit", run: () => startEdit(m) },
+    mine && canWrite() && !m.st && !m.gif && { id: "edit", icon: "edit", label: "Upravit", run: () => startEdit(m) },
     (mine || isMod()) && { id: "del", icon: "trash", label: "Smazat", danger: true, run: () => deleteMessage(m) }
   ].map(x => x || null), { title: "Zpráva", head })
 }
@@ -1192,6 +1357,10 @@ const ACTIONS = {
   profile: el => profileDialog(el.dataset.uid),
   "read-all": () => { const upd = {}; inboxArr().forEach(n => { if (!n.read) upd[`inbox/${S.uid}/${n.id}/read`] = true }); F.update(R(""), upd).catch(fail) },
   "ac-pick": el => pickAc(+el.dataset.i),
+  attach: () => $("#file-in")?.click(),
+  "media-pick": el => openMediaPicker(el),
+  "tray-del": el => { const l = S.pend[S.rid] || [], i = l.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = l.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl); if (!l.length) delete S.pend[S.rid]; renderTray() } },
+  lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
   "comp-at": () => { const ta = $("#msg-input"); if (!ta) return; ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@"; ta.focus(); ta.dispatchEvent(new Event("input")) },
   theme: el => { S.themePref = el.dataset.t; lsSet("10chat_theme", S.themePref); applyTheme(); $$("[data-act=theme]").forEach(b => { const on = b.dataset.t === S.themePref; b.classList.toggle("on", on); b.setAttribute("aria-checked", on) }) },
   "push-toggle": async el => { const on = el.classList.contains("on"); if (on) await disablePush(); else if (!(await enablePush())) return; el.classList.toggle("on", !on); el.setAttribute("aria-checked", String(!on)) },
@@ -1215,7 +1384,8 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") { if ($("#pop-root").classList.contains("on")) return closePop(); if (modalStack.length) return closeModal() }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".mention[data-uid]")) { e.preventDefault(); profileDialog(e.target.dataset.uid) }
 })
-$("#list").addEventListener("scroll", () => { if (atBottom()) { S.newBelow = 0; markRead() } renderJump() }, { passive: true })
+$("#list").addEventListener("scroll", () => { pinned = atBottom(); if (pinned) { S.newBelow = 0; markRead() } renderJump() }, { passive: true })
+$("#list").addEventListener("load", e => { if (pinned && e.target.tagName === "IMG") { const l = $("#list"); l.scrollTop = l.scrollHeight } }, true)
 addEventListener("focus", markRead)
 addEventListener("hashchange", () => { closePop() })
 

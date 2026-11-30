@@ -9,6 +9,7 @@ Statická aplikace bez sestavování (HTML + ES moduly), hostuje se přes GitHub
 - **Vlákna**: samostatná témata v kanálu i vlákno z konkrétní zprávy, sledování vlákna, uzavření.
 - **Zprávy**: odpověď s citací, úprava, smazání, reakce, připnutí, formátování (**tučně**, *kurzíva*, `kód`, citace, odkazy, náhled obrázků), hledání.
 - **Odkazy a sdílení**: „Kopírovat odkaz na zprávu“ (`#/místnost/zpráva`), vložený odkaz se zobrazí jako čip, „Sdílet do…“ pošle kartu zprávy nebo vlákna do jiného kanálu či vlákna.
+- **Přílohy, GIFy, samolepky**: až 6 souborů na zprávu (obrázky, PDF, Office, text, zvuk, video, ZIP; do 8 MB), přetažení nebo vložení ze schránky, náhled obrázků; samolepky (vestavěné i vlastní sdílené) a GIFy z Giphy.
 - **Označování**: `@člen`, `@všichni`, `@1. tenor`, `@správci`…, `#kanál`; zmínky se zvýrazní.
 - **Oznámení**: schránka v aplikaci (zmínky, odpovědi, sledovaná vlákna), nepřečtené odznaky, ztlumení místností, Web Push i při zavřené aplikaci.
 - Vzhled podle designových pravidel 10men: Apple a Android na telefonu, Fluent na počítači, světlý i tmavý režim.
@@ -16,11 +17,13 @@ Statická aplikace bez sestavování (HTML + ES moduly), hostuje se přes GitHub
 ## Nasazení (jednorázově, provádí správce projektu)
 1. **Pravidla databáze**: uzel `chat` je v `database.rules.chat.json` (generuje `node tools/gen-rules.js`). V repu `dataroom-10men` je už vložený do `database.rules.json`; nasadit `firebase deploy --only database`.
 2. **Push funkce**: `functions/chat.js` + `exports.chatPush` v `functions/index.js`, klíče VAPID v `functions/.env` (necommitovat). Nasadit `firebase deploy --only functions:chatPush`.
-3. **První spuštění**: správce otevře 10chat a v prázdném seznamu klikne na „Vytvořit základní kanály“.
-4. Doména: `sidnexon-bot.github.io` už je v Authentication → Authorized domains. Pro vlastní doménu (např. chat.10men.cz) přidat soubor `CNAME`, DNS záznam a doménu do Authorized domains.
+3. **Přílohy a samolepky**: `functions/chatFiles.js` + exporty `chatUpload`, `chatGifs`, `chatCleanupMessage`, `chatCleanupSticker` v `functions/index.js` (region europe-west1). Nasadit `firebase deploy --only functions:chatUpload,functions:chatGifs,functions:chatCleanupMessage,functions:chatCleanupSticker` a znovu pravidla databáze. Soubory jdou do Storage (`chat-files/…`, `chat-stickers/…`), zapisuje je jen server. **GIFy**: klíč Giphy (https://developers.giphy.com, typ API) vložit do RTDB na `/chat_config/giphyKey`; bez něj karta GIF ukáže hlášku, zbytek funguje.
+4. **První spuštění**: správce otevře 10chat a v prázdném seznamu klikne na „Vytvořit základní kanály“.
+5. Doména: `sidnexon-bot.github.io` už je v Authentication → Authorized domains. Pro vlastní doménu (např. chat.10men.cz) přidat soubor `CNAME`, DNS záznam a doménu do Authorized domains.
 
 ## Datový model (`/chat`)
-`users/{uid}` profil (e-mail musí sedět s účtem) · `rooms/{id}` kanály a vlákna (`type`, `cid`, `roles`…) · `messages/{room}/{id}` · `reactions/{room}/{msg}/{emoji}/{uid}` · `pins` · `typing` · `followers`, `follows` · `reads/{uid}/{room}` · `prefs/{uid}` · `inbox/{uid}/{id}` oznámení · `push/{uid}/{id}` odběry Web Push (čte jen server) · `presence`.
+`users/{uid}` profil (e-mail musí sedět s účtem) · `rooms/{id}` kanály a vlákna (`type`, `cid`, `roles`…) · `messages/{room}/{id}` (volitelně `att`, `gif`, `st`) · `stickers/{id}` sdílené samolepky · `reactions/{room}/{msg}/{emoji}/{uid}` · `pins` · `typing` · `followers`, `follows` · `reads/{uid}/{room}` · `prefs/{uid}` · `inbox/{uid}/{id}` oznámení · `push/{uid}/{id}` odběry Web Push (čte jen server) · `presence`.
 
 ## Testy
+`tools/mediarules.js` ověřuje pravidla pro přílohy, GIFy a samolepky (`node tools/mediarules.js cesta/k/database.rules.json`). `tools/media-ui-test.js` je test klienta v prohlížeči proti falešnému Firebase (`tools/fake-firebase.js`); potřebuje `npm i playwright` a `npx playwright install chromium`.
 `tools/rulesim.js` a `tools/rulestest.js` ověřují pravidla databáze simulátorem (zápisy aplikace i útoky); spouštějí se proti zkušební kopii s falešným Firebase.

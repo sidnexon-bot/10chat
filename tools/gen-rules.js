@@ -17,6 +17,10 @@ const canRead = rid => `${M} && ${access(cidOf(rid))}`
 const canWrite = rid => `${canRead(rid)} && ${ROLE} !== 'GUEST'`
 const str = (max, min = 1) => `newData.isString() && newData.val().length >= ${min} && newData.val().length <= ${max}`
 const num = "newData.isNumber()"
+// přílohy a samolepky smí ukazovat jen na naše úložiště, GIFy jen na CDN Giphy (žádné cizí obrázky, které by prozradily IP členů)
+const FILE_URL = "newData.isString() && newData.val().length <= 600 && newData.val().matches(/^https:\\/\\/firebasestorage\\.googleapis\\.com\\/v0\\/b\\/base-39f52\\.firebasestorage\\.app\\/o\\/chat-/)"
+const GIF_URL = "newData.isString() && newData.val().length <= 600 && newData.val().matches(/^https:\\/\\/media[0-9]*\\.giphy\\.com\\//)"
+const dim = { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000" }
 
 const chat = {
   ".read": false,
@@ -68,7 +72,7 @@ const chat = {
       ".read": canRead("$rid"),
       $mid: {
         ".write": `${canWrite("$rid")} && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD})))`,
-        ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('ref').exists())",
+        ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('ref').exists() || newData.child('att').exists() || newData.child('gif').exists() || newData.child('st').exists())",
         uid: { ".validate": "newData.isString()" },
         text: { ".validate": str(4000, 0) },
         ts: { ".validate": num },
@@ -84,8 +88,37 @@ const chat = {
           s: { ".validate": str(200, 0) }, n: { ".validate": str(80, 0) },
           $o: { ".validate": false }
         },
+        att: {
+          $i: {
+            ".validate": "$i.matches(/^[0-5]$/) && newData.hasChildren(['u', 'n', 's'])",
+            u: { ".validate": FILE_URL }, n: { ".validate": str(120) }, m: { ".validate": str(80, 0) },
+            s: { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 20000000" }, w: dim, h: dim,
+            $o: { ".validate": false }
+          }
+        },
+        gif: {
+          ".validate": "newData.hasChildren(['u', 'w', 'h'])",
+          u: { ".validate": GIF_URL }, p: { ".validate": GIF_URL }, w: dim, h: dim, t: { ".validate": str(100, 0) },
+          $o: { ".validate": false }
+        },
+        st: {
+          ".validate": "newData.child('e').exists() !== newData.child('u').exists()",
+          e: { ".validate": str(16) }, u: { ".validate": FILE_URL }, w: dim, h: dim,
+          $o: { ".validate": false }
+        },
         $other: { ".validate": false }
       }
+    }
+  },
+  // sdílená knihovna vlastních samolepek: čte každý člen, přidává člen (ne host), maže autor nebo správce
+  stickers: {
+    ".read": M,
+    $sid: {
+      ".write": `${M} && ${ROLE} !== 'GUEST' && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD})))`,
+      ".validate": "$sid.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['uid', 'u', 'w', 'h', 'ts']) && newData.child('uid').val() === auth.uid",
+      uid: { ".validate": "newData.isString()" }, u: { ".validate": FILE_URL }, w: dim, h: dim, ts: { ".validate": num },
+      n: { ".validate": str(40, 0) },
+      $o: { ".validate": false }
     }
   },
   reactions: {
