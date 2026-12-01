@@ -442,7 +442,7 @@ function recipientsOf(room, mentions, replyAuthor, followers) {
 async function sendMessage(text, extra = {}) {
   const rid = extra.rid || S.rid
   const room = S.rooms[rid]
-  if (!room || !canWrite()) return false
+  if (!room || !canWrite(room)) return false
   text = tokenize(String(text || "")).trim()
   const media = !!(extra.att?.length || extra.gif || extra.st)
   if (!text && !extra.ref && !media) return false
@@ -1644,7 +1644,7 @@ const Feed = createFeed({
 
 const Call = createCall({
   S, F, R, user: () => F.auth.currentUser,
-  nameOf, firstName, avatar, roleOf, memberOfUid, levelOf, levelFor, roomTitle, inboxArr, isTouch, isMuted: muted,
+  nameOf, firstName, avatar, roleOf, memberOfUid, levelOf, levelFor, roomTitle, inboxArr, isTouch, isMuted: muted, sendMessage, msgText: m => (m.text ? renderText(m.text, textCtx()) : ""), msgLabel: m => M.mediaLabel(m),
   toast, openModal, closeModal,
   rerender: () => { renderHead(); renderRooms() }
 })

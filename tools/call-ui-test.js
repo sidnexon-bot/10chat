@@ -43,7 +43,7 @@ const dbOf = tree => ({ ref: p => ({ get: async () => ({ val: () => String(p).sp
   full.chat.calls.gen.p.uid_me = { ts: 1 }; delete full.chat.calls.gen.p.x0
   t("člen, který už v hovoru je, se smí vrátit", (await ask("uid_me", "gen", full)).ok)
   const tk = await ask("uid_me", "gen"), claims = JSON.parse(Buffer.from(tk.token.split(".")[1], "base64url"))
-  t("token má správnou místnost, identitu a oprávnění", claims.video.room === "call-gen" && claims.sub === "uid_me" && claims.video.roomJoin && claims.name === "Zdeněk" && claims.exp > claims.nbf && claims.iss === "devkey")
+  t("token má správnou místnost, identitu a oprávnění", claims.video.room === "call-gen" && claims.sub === "uid_me" && claims.video.roomJoin && claims.video.canUpdateOwnMetadata && claims.name === "Zdeněk" && claims.exp > claims.nbf && claims.iss === "devkey")
   const saved = process.env.LIVEKIT_API_KEY; delete process.env.LIVEKIT_API_KEY
   t("bez klíčů je hovor vypnutý (503)", (await ask("uid_me", "gen")).code === 503); process.env.LIVEKIT_API_KEY = saved
 
@@ -119,6 +119,47 @@ const dbOf = tree => ({ ref: p => ({ get: async () => ({ val: () => String(p).sp
   await fk(me.page, () => __fake.cam("uid_jan", true)); await me.page.waitForTimeout(100)
   t("zapnutí kamery Jana vrátí obraz", await me.page.evaluate(() => !document.querySelector('[data-id=uid_jan]').classList.contains("cam-off")))
   await me.page.screenshot({ path: OUT + "/03-call3.png" })
+
+  // interakce: ruka, reakce, účastníci, chat, připnutí
+  await me.page.click("#call-hand"); await me.page.waitForTimeout(150)
+  t("zvednutí ruky: dlaždice, tlačítko i atribut účastníka", await me.page.evaluate(() => document.querySelector(".call-tile.self").classList.contains("hand") && document.querySelector("#call-hand").getAttribute("aria-pressed") === "true" && __fake.attrCalls.at(-1).hand.length > 5))
+  await me.page.click("#call-hand"); await me.page.waitForTimeout(150)
+  t("spuštění ruky ji odstraní", await me.page.evaluate(() => !document.querySelector(".call-tile.self").classList.contains("hand") && document.querySelector("#call-hand").getAttribute("aria-pressed") === "false" && __fake.attrCalls.at(-1).hand === ""))
+  await fk(me.page, () => __fake.hand("uid_eva", true)); await me.page.waitForTimeout(150)
+  t("cizí ruka: dlaždice Evy je označená a objeví se upozornění", await me.page.evaluate(() => document.querySelector("[data-id=uid_eva]").classList.contains("hand") && /Eva zvedá ruku/.test(document.querySelector("#call-note").textContent) && !document.querySelector("#call-note").classList.contains("hidden")))
+  await me.page.screenshot({ path: OUT + "/11-hand.png" })
+  await me.page.click("#call-rx-btn"); await me.page.waitForTimeout(100)
+  t("nabídka reakcí má čtyři ikony", await me.page.evaluate(() => !document.querySelector("#call-rx").classList.contains("hidden") && document.querySelectorAll("#call-rx [data-e]").length === 4))
+  await me.page.screenshot({ path: OUT + "/12-reactions.png" })
+  await me.page.click("#call-rx [data-e=heart]"); await me.page.waitForTimeout(150)
+  t("vlastní reakce: odešle se datovým kanálem a vyplyne z dlaždice, nabídka se zavře", await me.page.evaluate(() => __fake.sent.at(-1).topic === "rx" && JSON.parse(__fake.sent.at(-1).body).e === "heart" && !!document.querySelector(".call-tile.self .call-fly") && document.querySelector("#call-rx").classList.contains("hidden")))
+  await fk(me.page, () => __fake.data("uid_jan", "rx", { e: "sparkle" })); await me.page.waitForTimeout(100)
+  t("cizí reakce vyplyne z dlaždice odesílatele", await me.page.evaluate(() => !!document.querySelector("[data-id=uid_jan] .call-fly")))
+  await fk(me.page, () => { __fake.data("uid_jan", "rx", { e: "<img src=x onerror=alert(1)>" }); __fake.data("uid_jan", "jiny", { e: "heart" }) }); await me.page.waitForTimeout(100)
+  t("neznámá reakce a cizí téma se ignorují", await me.page.evaluate(() => document.querySelectorAll("[data-id=uid_jan] .call-fly").length === 1))
+  await me.page.click("#call-people"); await me.page.waitForTimeout(150)
+  t("panel účastníků: tři lidé, kdo zvedá ruku, je první", await me.page.evaluate(() => { const li = [...document.querySelectorAll("#call-people-list li")]; return li.length === 3 && /Eva/.test(li[0].textContent) && !!li[0].querySelector(".hand") && document.querySelector("#call-side").dataset.kind === "people" }))
+  await me.page.screenshot({ path: OUT + "/13-people.png" })
+  await me.page.click(".call-side [data-act=call-panel]"); await me.page.waitForTimeout(100)
+  t("panel jde zavřít", await me.page.evaluate(() => document.querySelector("#call-side").classList.contains("hidden")))
+  await fk(me.page, () => { __remote("chat/messages/gen/m9001", { uid: "uid_eva", text: "Ahoj, slyšíte mě?", ts: Date.now() }) }); await me.page.waitForTimeout(150)
+  t("nová zpráva v kanálu se ukáže jako odznak na tlačítku chatu", await me.page.evaluate(() => document.querySelector("#call-chat-n").textContent === "1" && !document.querySelector("#call-chat-n").classList.contains("hidden")))
+  await me.page.click("#call-chat"); await me.page.waitForTimeout(150)
+  t("chat v hovoru ukáže zprávy kanálu a odznak zmizí", await me.page.evaluate(() => /Ahoj, slyšíte mě\?/.test(document.querySelector("#call-chat-list").textContent) && document.querySelector("#call-chat-n").classList.contains("hidden")))
+  await me.page.fill("#call-chat-in", "Slyším, jsem tu"); await me.page.press("#call-chat-in", "Enter"); await me.page.waitForTimeout(300)
+  const sent = Object.values((await tree(me.page)).messages.gen).find(m => m.text === "Slyším, jsem tu")
+  t("zpráva z chatu se zapíše do kanálu, ze kterého se volá", sent?.uid === "uid_me" && (await tree(me.page)).rooms.gen.lastS === "Slyším, jsem tu")
+  t("po odeslání se pole vyprázdní a zpráva je v seznamu", await me.page.evaluate(() => document.querySelector("#call-chat-in").value === "" && /Slyším, jsem tu/.test(document.querySelector("#call-chat-list").textContent)))
+  await me.page.screenshot({ path: OUT + "/14-chat.png" })
+  await me.page.click(".call-side [data-act=call-panel]"); await me.page.waitForTimeout(100)
+  await me.page.click("[data-id=uid_jan]"); await me.page.waitForTimeout(150)
+  t("připnutí dlaždice: Jan je velký, ostatní v pruhu", await me.page.evaluate(() => { const g = document.querySelector("#call-grid"), st = g.querySelector(".call-strip"); return g.classList.contains("has-pin") && !!st && st.children.length === 2 && document.querySelector("[data-id=uid_jan]").parentNode === g && document.querySelector("[data-id=uid_jan]").getAttribute("aria-pressed") === "true" }))
+  await me.page.screenshot({ path: OUT + "/15-pin.png" })
+  await me.page.click("[data-id=uid_jan]"); await me.page.waitForTimeout(150)
+  t("uvolnění připnutí vrátí mřížku a vlastní dlaždici na první místo", await me.page.evaluate(() => { const g = document.querySelector("#call-grid"); return !g.classList.contains("has-pin") && !g.querySelector(".call-strip") && g.firstChild.classList.contains("self") && g.children.length === 3 }))
+  await fk(me.page, () => { __fake.denyAttrs = true }); await me.page.click("#call-hand"); await me.page.waitForTimeout(200)
+  t("když se ruku zvednout nepodaří, člen dostane hlášku", /Ruku se nepodařilo/.test(await toast(me.page)))
+  await fk(me.page, () => { __fake.denyAttrs = false; __fake.hand("uid_eva", false) })
 
   // ovládání
   await me.page.click("#call-mic"); await me.page.waitForTimeout(150)
@@ -242,6 +283,15 @@ const dbOf = tree => ({ ref: p => ({ get: async () => ({ val: () => String(p).sp
   t("na telefonu se vejde i 11 účastníků (3 sloupce)", m11.n === 11 && m11.cols === "3" && m11.ok, JSON.stringify(m11))
   await mob.page.screenshot({ path: OUT + "/10-mobile-call11.png" })
   t("přepínač kamery je jen na dotykovém zařízení s víc kamerami (tady fake kamera jedna)", true)
+  await mob.page.click("#call-chat"); await mob.page.waitForTimeout(200)
+  const mside = await mob.page.evaluate(() => { const r = document.querySelector("#call-side").getBoundingClientRect(), b = document.querySelector(".call-bar").getBoundingClientRect(); return { w: Math.round(r.width), top: Math.round(r.top), bottom: Math.round(r.bottom), bar: Math.round(b.bottom), vw: innerWidth, vh: innerHeight, tabs: !!document.querySelector("#call-chat-in") } })
+  t("na telefonu je chat spodní list přes celou šířku a pole pro psaní je vidět", mside.w === mside.vw && mside.top > 40 && mside.bottom <= mside.vh + 1 && mside.tabs, JSON.stringify(mside))
+  await mob.page.screenshot({ path: OUT + "/16-mobile-chat.png" })
+  await mob.page.click(".call-side [data-act=call-panel]")
+  await mob.page.click("[data-id=uid_ro]"); await mob.page.waitForTimeout(200)
+  const mpin = await mob.page.evaluate(() => { const g = document.querySelector("#call-grid").getBoundingClientRect(), p = document.querySelector("[data-id=uid_ro]").getBoundingClientRect(), s = document.querySelector(".call-strip").getBoundingClientRect(); return { pinFills: p.width > g.width * 0.8 && p.height > g.height * 0.5, strip: s.height > 60 && s.height < 130 && s.width <= g.width + 1 } })
+  t("na telefonu připnutá dlaždice zabere většinu místa a ostatní jsou ve vodorovném pruhu", mpin.pinFills && mpin.strip, JSON.stringify(mpin))
+  await mob.page.screenshot({ path: OUT + "/17-mobile-pin.png" })
   t("žádné chyby v konzoli (telefon)", !mob.errors.length, mob.errors.slice(0, 3).join(" | "))
   await mob.ctx.close()
   await browser.close(); srv.kill()
@@ -251,7 +301,7 @@ const dbOf = tree => ({ ref: p => ({ get: async () => ({ val: () => String(p).sp
   const emails = { uid_me: "me@x.cz", uid_jan: "jan@x.cz" }
   for (const [i, ops] of logs.entries()) {
     if (!Array.isArray(ops)) continue
-    const who = i === 2 ? "uid_jan" : "uid_me"; let tr = JSON.parse(JSON.stringify(seed)); if (i === 2) tr.chat.inbox = logs[3]
+    const who = i === 2 ? "uid_jan" : "uid_me"; let tr = JSON.parse(JSON.stringify(seed)); if (i === 2) tr.chat.inbox = logs[3]; if (who === "uid_me") { tr.chat.messages ||= {}; (tr.chat.messages.gen ||= {}).m9001 = { uid: "uid_eva", text: "Ahoj, slyšíte mě?", ts: 1 } }
     for (const op of ops) { const r = apply(rules, tr, who, emails[who], op); n++; if (!r.ok) { bad++; console.log("   zamítnuto pravidly:", who, op.op, op.path, JSON.stringify(op.value).slice(0, 200), "→", r.why) } else tr = r.tree }
   }
   t(`všech ${n} zápisů klienta projde skutečnými pravidly`, bad === 0 && n > 0)

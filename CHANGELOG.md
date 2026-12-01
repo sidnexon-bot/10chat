@@ -2,6 +2,16 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.3.0 (2. 12. 2026)
+Interakce v hovoru.
+- **Zvednutí ruky:** tlačítko v ovládání, na dlaždici žlutá ikona ruky, ostatním se ukáže upozornění „… zvedá ruku“ a ozve se tón. Stav se přenáší jako atribut účastníka, takže ho vidí i ten, kdo se připojí později.
+- **Reakce:** palec, srdce, oslava a úsměv (ikony v designu aplikace). Vyplynou z dlaždice odesílatele; posílají se datovým kanálem LiveKit a nikam se neukládají.
+- **Chat v hovoru:** boční panel (na telefonu spodní list) s kanálem nebo vláknem, ze kterého se volá. Zprávy se píšou přímo do něj a zůstanou tam i po hovoru. Nové zprávy při zavřeném panelu ukáže odznak na tlačítku.
+- **Seznam účastníků:** panel se jmény, stavem mikrofonu a kamery; kdo zvedá ruku, je nahoře.
+- **Připnutí dlaždice:** klepnutím na dlaždici se zvětší a ostatní se přesunou do pruhu; dalším klepnutím se vrátí mřížka.
+- Klávesa Esc zavře nabídku reakcí nebo panel.
+Server: token hovoru nově povoluje účastníkovi měnit vlastní atributy (`canUpdateOwnMetadata`), bez toho ruka nefunguje. Nejdřív se tedy nasazuje funkce `chatCallToken`, pak klient.
+
 ## 2.2.1 (2. 12. 2026)
 Zvuky hovorů.
 - **Vyzvánění u příjemce:** když se v místnosti, kterou nemáte ztlumenou, zahájí hovor, a aplikace je otevřená, ozve se vyzvánění (nejdéle 40 s; skončí připojením, ukončením hovoru nebo tím, že hovor někdo zavěsí). Na telefonech se k tomu rozvibruje zařízení.

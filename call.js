@@ -1,6 +1,6 @@
 // Konferenční hovory (až 11 členů) přes LiveKit Cloud. Přístup a token řeší funkce chatCallToken, tady je přípravné okno, okno hovoru a stav hovorů v místnostech.
 // Kdo je právě v hovoru místnosti: /chat/calls/{rid}/p/{uid} (zapisuje klient za sebe, při výpadku ho smaže onDisconnect). Zvuk a obraz teče přes LiveKit.
-import { esc, ic } from "./util.js"
+import { esc, ic, fmtTime } from "./util.js"
 
 const FN = (globalThis.__CALL_FN) || "https://europe-west1-base-39f52.cloudfunctions.net/chatCallToken"
 const LK_SRC = globalThis.__LK_SRC || "https://cdn.jsdelivr.net/npm/livekit-client@2.24.1/dist/livekit-client.umd.js"
@@ -40,7 +40,8 @@ const RING = {
   back: { every: 4000, list: [[0, 1, 425]] },
   incoming: { every: 3000, list: [[0, 0.18, 784], [0.22, 0.4, 988], [0.8, 0.98, 784], [1.02, 1.2, 988]], vibrate: [200, 100, 200] }
 }
-const CHIME = { in: [[0, 0.12, 660], [0.12, 0.26, 880]], out: [[0, 0.12, 880], [0.12, 0.26, 520]] }
+const RX = { thumb: "Palec nahoru", heart: "Srdce", sparkle: "Oslava", smile: "Úsměv" }
+const CHIME = { in: [[0, 0.12, 660], [0.12, 0.26, 880]], out: [[0, 0.12, 880], [0.12, 0.26, 520]], hand: [[0, 0.12, 880], [0.16, 0.3, 1175]] }
 
 export function createCall(h) {
   const { S, F, R } = h
@@ -175,6 +176,7 @@ export function createCall(h) {
       if (mic) await setMic(true); else refreshAll()
       if (cam) await setCam(true)
       keepAwake()
+      chatStart()
       stopRing(); if (first) startRing("back", 60000, rid)
       timer = setInterval(tick, 1000); tick()
       refreshAll()
@@ -205,6 +207,8 @@ export function createCall(h) {
   function wire(room, lk) {
     const E = lk.RoomEvent
     for (const ev of [E.ParticipantConnected, E.ParticipantDisconnected, E.TrackPublished, E.TrackUnpublished, E.TrackMuted, E.TrackUnmuted, E.LocalTrackPublished, E.LocalTrackUnpublished, E.ActiveSpeakersChanged, E.ParticipantNameChanged]) room.on(ev, refreshAll)
+    room.on(E.ParticipantAttributesChanged, onAttrs)
+    room.on(E.DataReceived, onData)
     room.on(E.ParticipantConnected, () => { stopRing("back"); chime("in") })
     room.on(E.ParticipantDisconnected, () => chime("out"))
     room.on(E.TrackSubscribed, (track, pub, p) => {
@@ -252,7 +256,7 @@ export function createCall(h) {
   async function cleanup(lost) {
     const a = st.active; if (!a) return
     a.leaving = true
-    stopRing()
+    stopRing(); chatStop(a); st.panel = null
     clearInterval(timer); timer = 0
     st.active = null
     try { F.onDisconnect(R(`calls/${a.rid}/p/${S.uid}`)).cancel?.() } catch {}
@@ -273,14 +277,20 @@ export function createCall(h) {
     overlay = document.createElement("section")
     overlay.className = "call hidden"; overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-label", "Hovor " + h.roomTitle(room))
     overlay.innerHTML = `<header class="call-head"><button class="call-ctl sm" data-act="call-min" aria-label="Zmenšit hovor a vrátit se do chatu">${ic("down")}</button>
-        <div class="call-title"><b>${esc(h.roomTitle(room))}</b><small><span id="call-time">0:00</span> · <span id="call-count">1</span> v hovoru</small></div></header>
+        <div class="call-title"><b>${esc(h.roomTitle(room))}</b><small><span id="call-time">0:00</span> · <span id="call-count">1</span> v hovoru</small></div>
+        <button class="call-ctl sm push" data-act="call-panel" data-p="people" aria-label="Účastníci" aria-pressed="false" id="call-people">${ic("users")}</button></header>
       <div class="call-status hidden" id="call-status" role="status"></div>
-      <div class="call-grid" id="call-grid"></div>
+      <div class="call-note hidden" id="call-note" role="status" aria-live="polite"></div>
+      <div class="call-main"><div class="call-grid" id="call-grid"></div><aside class="call-side hidden" id="call-side"></aside></div>
       <div class="call-audio" aria-hidden="true"></div>
+      <div class="call-rx hidden" id="call-rx" role="menu" aria-label="Reakce">${Object.entries(RX).map(([k, l]) => `<button class="call-ctl sm" data-act="call-rx" data-e="${k}" role="menuitem" aria-label="${l}" title="${l}">${ic(k)}</button>`).join("")}</div>
       <footer class="call-bar">
         <button class="call-ctl" data-act="call-mic" aria-pressed="true" aria-label="Ztlumit mikrofon" id="call-mic">${ic("mic")}</button>
         <button class="call-ctl" data-act="call-cam" aria-pressed="false" aria-label="Zapnout kameru" id="call-cam">${ic("videoOff")}</button>
         <button class="call-ctl flip hidden" data-act="call-flip" aria-label="Přepnout kameru" id="call-flip">${ic("flip")}</button>
+        <button class="call-ctl" data-act="call-hand" aria-pressed="false" aria-label="Zvednout ruku" title="Zvednout ruku" id="call-hand">${ic("hand")}</button>
+        <button class="call-ctl" data-act="call-rx-open" aria-expanded="false" aria-label="Reakce" title="Reakce" id="call-rx-btn">${ic("smile")}</button>
+        <button class="call-ctl" data-act="call-panel" data-p="chat" aria-pressed="false" aria-label="Chat" title="Chat" id="call-chat">${ic("chat")}<b class="tb-badge hidden" id="call-chat-n"></b></button>
         <button class="call-ctl end" data-act="call-leave" aria-label="Opustit hovor">${ic("phone")}</button>
       </footer>`
     document.body.appendChild(overlay)
@@ -306,7 +316,9 @@ export function createCall(h) {
   function makeTile(p, self) {
     const el = document.createElement("div")
     el.className = "call-tile" + (self ? " self" : ""); el.dataset.id = p.identity
+    el.dataset.act = "call-pin"; el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-pressed", "false")
     el.innerHTML = `<video playsinline autoplay ${self ? "muted" : ""}></video><div class="call-av">${h.avatar(p.identity, "lg")}</div>
+      <span class="call-hand" aria-hidden="true">${ic("hand")}</span>
       <div class="call-name"><span class="mic-off">${ic("micOff")}</span><span class="nm"></span></div>`
     return { el, video: el.querySelector("video"), nm: el.querySelector(".nm"), cur: null }
   }
@@ -329,14 +341,30 @@ export function createCall(h) {
       t.el.classList.toggle("silent", !(mic && !mic.isMuted))
       t.el.classList.toggle("speaking", speaking.has(p.identity) && !!(mic && !mic.isMuted))
       t.nm.textContent = self ? "Vy" : (h.nameOf(p.identity) || p.name)
+      const pinned = a.pin === p.identity
+      t.el.classList.toggle("hand", !!p.attributes?.hand); t.el.classList.toggle("pin", pinned); t.el.setAttribute("aria-pressed", pinned)
+      t.el.setAttribute("aria-label", (self ? "Vy" : h.nameOf(p.identity) || p.name) + (p.attributes?.hand ? ", zvedá ruku" : "") + (pinned ? ", připnuto, klepnutím uvolníte" : ", klepnutím připnete"))
     }
+    if (a.pin && !ids.has(a.pin)) a.pin = null
     // vlastní dlaždice první
-    const me = tiles.get(room.localParticipant.identity); if (me && grid.firstChild !== me.el) grid.prepend(me.el)
+    const pinT = a.pin && tiles.size > 1 ? tiles.get(a.pin) : null
+    let strip = grid.querySelector(".call-strip")
+    if (pinT) {
+      if (!strip) { strip = document.createElement("div"); strip.className = "call-strip"; grid.appendChild(strip) }
+      if (pinT.el.parentNode !== grid) grid.insertBefore(pinT.el, strip)
+      for (const [id, t] of tiles) if (id !== a.pin && t.el.parentNode !== strip) strip.appendChild(t.el)
+    } else {
+      if (strip) { for (const t of tiles.values()) if (t.el.parentNode !== grid) grid.appendChild(t.el); strip.remove() }
+      const me = tiles.get(room.localParticipant.identity); if (me && grid.firstChild !== me.el) grid.prepend(me.el)
+    }
     const micOn = !tiles.get(room.localParticipant.identity)?.el.classList.contains("silent"), camOn = !tiles.get(room.localParticipant.identity)?.el.classList.contains("cam-off")
     const bm = overlay.querySelector("#call-mic"), bc = overlay.querySelector("#call-cam")
     bm.innerHTML = ic(micOn ? "mic" : "micOff"); bm.setAttribute("aria-pressed", micOn); bm.setAttribute("aria-label", micOn ? "Ztlumit mikrofon" : "Zapnout mikrofon"); bm.classList.toggle("off", !micOn)
     bc.innerHTML = ic(camOn ? "video" : "videoOff"); bc.setAttribute("aria-pressed", camOn); bc.setAttribute("aria-label", camOn ? "Vypnout kameru" : "Zapnout kameru"); bc.classList.toggle("off", !camOn)
+    const hb = overlay.querySelector("#call-hand"), mine = !!room.localParticipant.attributes?.hand
+    hb.classList.toggle("on", mine); hb.setAttribute("aria-pressed", mine); hb.setAttribute("aria-label", mine ? "Spustit ruku" : "Zvednout ruku"); hb.title = hb.getAttribute("aria-label")
     overlay.querySelector("#call-count").textContent = parts.length
+    if (st.panel === "people") peopleRender()
     layout()
   }
   function layout() {
@@ -345,6 +373,122 @@ export function createCall(h) {
     const wide = w / hh >= 1
     const cols = wide ? (n <= 2 ? n : n <= 4 ? 2 : n <= 9 ? 3 : 4) : (n <= 2 ? 1 : n <= 6 ? 2 : 3)
     grid.style.setProperty("--cols", cols); grid.dataset.n = n
+    const pinned = !!st.active?.pin && n > 1
+    grid.classList.toggle("has-pin", pinned); grid.classList.toggle("call-wide", wide)
+  }
+
+
+  // ── Interakce v hovoru: ruka, reakce, chat, účastníci ───────────────
+  const flash = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls) }
+  function note(text) {
+    const el = overlay?.querySelector("#call-note"); if (!el) return
+    el.textContent = text; el.classList.remove("hidden")
+    clearTimeout(note.t); note.t = setTimeout(() => el.classList.add("hidden"), 3500)
+  }
+  async function toggleHand() {
+    const a = st.active; if (!a) return
+    const on = !a.room.localParticipant.attributes?.hand
+    try { await a.room.localParticipant.setAttributes({ hand: on ? String(Date.now()) : "" }) }
+    catch { h.toast("Ruku se nepodařilo zvednout.") }
+    refreshAll()
+  }
+  function onAttrs(changed, p) {
+    const a = st.active; if (!a || p === a.room.localParticipant) return refreshAll()
+    if (changed && "hand" in changed && changed.hand) { chime("hand"); note(`${h.nameOf(p.identity) || p.name} zvedá ruku`) }
+    refreshAll()
+  }
+  function fly(identity, e) {
+    const t = tiles.get(identity) || tiles.get(st.active?.room.localParticipant.identity); if (!t || !RX[e]) return
+    const f = document.createElement("span"); f.className = "call-fly"; f.innerHTML = ic(e)
+    f.style.setProperty("--dx", Math.round(Math.random() * 40 - 20) + "px")
+    t.el.appendChild(f); setTimeout(() => f.remove(), 2400)
+  }
+  function sendRx(e) {
+    const a = st.active; if (!a || !RX[e] || Date.now() - (a.rxAt || 0) < 350) return
+    a.rxAt = Date.now()
+    fly(a.room.localParticipant.identity, e)
+    a.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ e })), { reliable: true, topic: "rx" }).catch(() => {})
+  }
+  function onData(payload, p, kind, topic) {
+    if (topic !== "rx" || !p) return
+    try { const { e } = JSON.parse(new TextDecoder().decode(payload)); fly(p.identity, e) } catch {}
+  }
+  function rxMenu(open) {
+    const m = overlay?.querySelector("#call-rx"); if (!m) return
+    const on = open ?? m.classList.contains("hidden")
+    m.classList.toggle("hidden", !on); overlay.querySelector("#call-rx-btn").setAttribute("aria-expanded", on)
+  }
+
+  // boční panel: chat kanálu (zprávy se píšou do místnosti, ze které se volá) a účastníci
+  function chatStart() {
+    const a = st.active, c = a.chat = { msgs: new Map(), unread: 0, offs: [] }
+    const q = F.query(R("messages/" + a.rid), F.orderByKey(), F.limitToLast(60))
+    const put = ch => {
+      const m = { id: ch.key, ...ch.val() }, had = c.msgs.has(m.id); c.msgs.set(m.id, m)
+      if (!had && m.uid !== S.uid && st.panel !== "chat" && (m.ts || 0) >= a.t0 - 2000) c.unread++
+      chatRender()
+    }
+    c.offs.push(F.onChildAdded(q, put), F.onChildChanged(q, put), F.onChildRemoved(q, ch => { c.msgs.delete(ch.key); chatRender() }))
+  }
+  function chatStop(a) { for (const off of a.chat?.offs || []) try { off?.() } catch {} }
+  function chatRender() {
+    const a = st.active, c = a?.chat, list = overlay?.querySelector("#call-chat-list")
+    const n = overlay?.querySelector("#call-chat-n"); if (n) { n.textContent = c?.unread > 9 ? "9+" : c?.unread || ""; n.classList.toggle("hidden", !c?.unread) }
+    if (!list || !c) return
+    const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80
+    const arr = [...c.msgs.values()].sort((x, y) => String(x.id).localeCompare(String(y.id)))
+    list.innerHTML = arr.map(m => `<div class="cs-msg${m.uid === S.uid ? " mine" : ""}"><b>${esc(m.uid === S.uid ? "Vy" : h.nameOf(m.uid))}</b><time>${esc(fmtTime(m.ts))}</time><div class="cs-t">${m.text ? h.msgText(m) : ""}${!m.text ? `<em>${esc(h.msgLabel(m))}</em>` : ""}</div></div>`).join("") || `<p class="cs-empty">Zatím žádné zprávy. Zprávy se píšou do kanálu ${esc(h.roomTitle(S.rooms[a.rid]))}.</p>`
+    if (stick || !c.seen) list.scrollTop = list.scrollHeight
+    c.seen = true
+  }
+  async function sendChat() {
+    const a = st.active, ta = overlay?.querySelector("#call-chat-in"); if (!a || !ta || !ta.value.trim()) return
+    const text = ta.value; ta.disabled = true
+    const ok = await h.sendMessage(text, { rid: a.rid }); ta.disabled = false
+    if (ok) { ta.value = ""; ta.style.height = "" }
+    ta.focus()
+  }
+  function panel(kind) {
+    const a = st.active; if (!a || !overlay) return
+    st.panel = st.panel === kind ? null : kind
+    if (st.panel === "chat" && a.chat) a.chat.unread = 0
+    side(true)
+  }
+  function side(rebuild) {
+    const el = overlay?.querySelector("#call-side"); if (!el) return
+    const kind = st.panel, a = st.active
+    overlay.classList.toggle("has-side", !!kind)
+    for (const b of overlay.querySelectorAll("[data-act=call-panel]")) b.setAttribute("aria-pressed", b.dataset.p === kind)
+    el.classList.toggle("hidden", !kind)
+    if (!kind) { el.innerHTML = ""; el.dataset.kind = ""; chatRender(); layout(); return }
+    if (el.dataset.kind !== kind || rebuild) {
+      el.dataset.kind = kind
+      el.innerHTML = `<header class="cs-head"><b>${kind === "chat" ? "Chat" : "Účastníci"}</b><button class="call-ctl sm" data-act="call-panel" data-p="${kind}" aria-label="Zavřít panel">${ic("close")}</button></header>` + (kind === "chat"
+        ? `<div class="cs-list" id="call-chat-list" aria-live="polite"></div><form class="cs-form" id="call-chat-form"><textarea id="call-chat-in" rows="1" maxlength="2000" placeholder="Aa" aria-label="Zpráva do kanálu" enterkeyhint="send"></textarea><button class="call-ctl sm" type="submit" aria-label="Odeslat">${ic("send")}</button></form>`
+        : `<ul class="cs-people" id="call-people-list"></ul>`)
+      if (kind === "chat") {
+        const ta = el.querySelector("#call-chat-in"), f = el.querySelector("#call-chat-form")
+        ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 110) + "px" })
+        ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat() } })
+        f.addEventListener("submit", e => { e.preventDefault(); sendChat() })
+        if (!canCall(S.rooms[a.rid])) f.remove()
+        a.chat && (a.chat.seen = false)
+      }
+    }
+    if (kind === "chat") chatRender()
+    else peopleRender()
+    layout()
+  }
+  function peopleRender() {
+    const a = st.active, ul = overlay?.querySelector("#call-people-list"); if (!a || !ul) return
+    const { room, lk } = a, S2 = lk.Track.Source
+    const parts = [room.localParticipant, ...room.remoteParticipants.values()]
+      .sort((x, y) => (+(y.attributes?.hand ? 1 : 0) - +(x.attributes?.hand ? 1 : 0)) || (+x.attributes?.hand || 0) - (+y.attributes?.hand || 0))
+    ul.innerHTML = parts.map(p => {
+      const self = p === room.localParticipant, mic = p.getTrackPublication(S2.Microphone), cam = p.getTrackPublication(S2.Camera)
+      const micOn = !!(mic && !mic.isMuted), camOn = !!(cam && !cam.isMuted && cam.track)
+      return `<li>${h.avatar(p.identity, "sm")}<span class="cp-n">${esc(self ? "Vy" : h.nameOf(p.identity) || p.name)}</span>${p.attributes?.hand ? `<span class="cp-i hand" title="Zvedá ruku">${ic("hand")}</span>` : ""}<span class="cp-i${micOn ? "" : " off"}" title="${micOn ? "Mikrofon zapnutý" : "Mikrofon vypnutý"}">${ic(micOn ? "mic" : "micOff")}</span><span class="cp-i${camOn ? "" : " off"}" title="${camOn ? "Kamera zapnutá" : "Kamera vypnutá"}">${ic(camOn ? "video" : "videoOff")}</span></li>`
+    }).join("")
   }
 
   // ── Pomocné ──────────────────────────────────────────────────────
@@ -359,8 +503,14 @@ export function createCall(h) {
     "call-leave": () => leave(),
     "call-min": () => minimize(),
     "call-show": () => show(),
+    "call-hand": () => toggleHand(),
+    "call-rx-open": () => rxMenu(),
+    "call-rx": el => { sendRx(el.dataset.e); rxMenu(false) },
+    "call-panel": el => panel(el.dataset.p),
+    "call-pin": el => { const a = st.active; if (!a) return; a.pin = a.pin === el.dataset.id ? null : el.dataset.id; refreshAll() },
     "call-audio": () => { st.active?.room.startAudio().then(() => status("")).catch(() => {}) }
   }
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && st.active && overlay && !overlay.classList.contains("hidden")) { if (!overlay.querySelector("#call-rx").classList.contains("hidden")) rxMenu(false); else if (st.panel) panel(st.panel) } })
   document.addEventListener("visibilitychange", () => { if (st.active && document.visibilityState === "visible" && !wake) keepAwake() })
   addEventListener("pagehide", () => { if (st.active) { F.remove(R(`calls/${st.active.rid}/p/${S.uid}`)).catch(() => {}); st.active.room.disconnect() } })
 
