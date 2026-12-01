@@ -259,13 +259,12 @@ export function createFeed(h) {
     const vw = v ? `<button class="fp-count" data-act="f-viewers" data-pid="${esc(p.id)}">${v} zobrazení</button>` : `<span class="fp-count">0 zobrazení</span>`
     return `<div class="fp-stats">${rx || `<span class="fp-rx zero">0 lajků</span>`}<span class="fp-meta">${cm}${vw}</span></div>`
   }
-  // řádek akcí pod příspěvkem na počítači: ikony Líbí se mi, komentáře, další reakce
+  // řádek akcí pod příspěvkem na počítači: ikony Reagovat a Komentovat
   function actionRow(p) {
     const can = h.canWrite()
     return `<div class="fp-actions">
-      <button class="fa-btn${iLike(p.id, p.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, p.id)}" aria-label="Líbí se mi" title="Líbí se mi" ${can ? "" : "disabled"}>${ic("thumb")}</button>
-      <button class="fa-btn" data-act="f-comment" data-pid="${esc(p.id)}" aria-label="Komentovat" title="Komentovat">${ic("comment")}</button>
-      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}</div>`
+      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Reagovat" title="Reagovat">${ic("smile")}</button>` : ""}
+      <button class="fa-btn" data-act="f-comment" data-pid="${esc(p.id)}" aria-label="Komentovat" title="Komentovat">${ic("comment")}</button></div>`
   }
 
   // ── Anketa ──────────────────────────────────────────────────────
@@ -336,9 +335,8 @@ export function createFeed(h) {
   function phoneRows(p) {
     const can = h.canWrite()
     return `<div class="fp-actions m">
-      <button class="fa-btn${iLike(p.id, p.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, p.id)}" ${can ? "" : "disabled"}>${ic("thumb")}<span>Líbí se mi</span></button>
-      <button class="fa-btn" data-act="f-thread" data-pid="${esc(p.id)}" data-focus="1">${ic("comment")}<span>Komentovat</span></button>
-      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}<span>Reagovat</span></button>` : ""}</div>`
+      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Reagovat" title="Reagovat">${ic("smile")}<span>Reagovat</span></button>` : ""}
+      <button class="fa-btn" data-act="f-thread" data-pid="${esc(p.id)}" data-focus="1">${ic("comment")}<span>Komentovat</span></button></div>`
   }
 
   // seznamy uživatelů: kdo reagoval (s emoji vpravo) a kdo příspěvek viděl

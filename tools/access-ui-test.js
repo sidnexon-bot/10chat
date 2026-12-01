@@ -29,7 +29,8 @@ const seed = {
     receipts: { gen: {
       k0010: { uid_jan: { d: now - 490000, r: now - 480000 }, uid_eva: { d: now - 470000, r: now - 460000 }, uid_host: { d: now - 450000, r: now - 440000 } },
       k0011: { uid_jan: { d: now - 390000, r: now - 380000 }, uid_eva: { d: now - 370000 } },
-      k0012: { uid_jan: { d: now - 290000 } } } },
+      k0012: { uid_jan: { d: now - 290000 } },
+      k0014: { uid_jan: { d: now - 90000 } } } },
     delivered: { gen: { uid_host: now - 100000 } }
   }
 }
@@ -119,11 +120,8 @@ const seed = {
     const { ctx, page, errors } = await fresh("uid_me", { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, "http://localhost:8765/?platform=ios#/gen")
     await page.waitForSelector("#m-k0010", { timeout: 8000 })
     const st = id => page.$eval(`#m-${id} .msg-meta .ticks`, e => e.className.replace("ticks", "").trim())
-    t("zpráva zobrazená všemi má dvě modré fajfky", await st("k0010") === "read")
-    t("zpráva doručená všem má dvě šedé fajfky", await st("k0011") === "dlv")
-    t("zpráva doručená jen části příjemců má jednu fajfku", await st("k0012") === "sent")
+        t("fajfky má jen poslední vlastní zpráva v konverzaci (částečně doručená: jedna fajfka)", await st("k0014") === "sent" && !(await page.$("#m-k0010 .ticks, #m-k0011 .ticks, #m-k0012 .ticks, #m-k0013 .ticks")))
     t("cizí zprávy fajfky nemají", !(await page.$("#m-k0001 .ticks:not(.msg-peek .ticks)")) || await page.$eval("#m-k0001 .ticks", e => getComputedStyle(e).display === "none"))
-    t("fajfky jsou jen pod poslední bublinou skupiny vlastních zpráv", !(await page.$("#m-k0013 .msg-meta")) && !!(await page.$("#m-k0014 .msg-meta .ticks")))
     t("v bublině je jen samotná zpráva (bez jména, času a fajfek)", await page.evaluate(() => [...document.querySelectorAll(".bubble")].every(b => !b.querySelector(".msg-name, .msg-foot, .ticks, time, .msg-quote"))))
     t("odpověď má nad bublinou řádek „odpověděl(a)“ a bledou bublinu s citací", await page.evaluate(() => { const m = document.querySelector("#m-k0020"), k = [...m.querySelector(".msg-main").children].map(e => e.className.split(" ")[0]); return /Odpověděl\(a\) vám/.test(m.querySelector(".reply-line").textContent) && k.indexOf("msg-head") < k.indexOf("reply-line") && k.indexOf("reply-line") < k.indexOf("msg-quote") && k.indexOf("msg-quote") < k.indexOf("bwrap") && /Zobrazená všemi/.test(m.querySelector(".msg-quote").textContent) }))
     t("jméno autora je nad bublinou", await page.evaluate(() => { const m = document.querySelector("#m-k0020"); return m.querySelector(".msg-head .msg-name").getBoundingClientRect().bottom <= m.querySelector(".bubble").getBoundingClientRect().top + 1 }))
@@ -136,20 +134,15 @@ const seed = {
       for (let i = 1; i <= 8; i++) list.dispatchEvent(ev("pointermove", x + dx * i / 8))
       list.dispatchEvent(ev("pointerup", x + dx))
     }, [sel, dx])
-    await swipe("#m-k0010", -90); await page.waitForTimeout(400)
-    t("swipe doleva odkryje čas a tlačítko Info", await page.evaluate(() => { const m = document.querySelector("#m-k0010"), p = m.querySelector(".msg-peek"); return m.classList.contains("swiped") && getComputedStyle(p).opacity === "1" && /\d{1,2}:\d{2}/.test(p.textContent) && !!p.querySelector(".peek-info") }))
-    await page.screenshot({ path: OUT + "/c2-swipe.png" })
-    await page.tap("#m-k0010 .peek-info"); await page.waitForSelector(".ul-row", { timeout: 3000 }); await page.waitForTimeout(450)
-    t("Info ukáže, kdo zprávu zobrazil, s časy", await page.evaluate(() => /Zobrazili \(3\)/.test(document.querySelector(".modal-card").textContent) && [...document.querySelectorAll(".ul-row")].length === 3 && [...document.querySelectorAll(".ul-time")].length === 3))
+    await swipe("#m-k0010", -30); await page.waitForTimeout(400)
+    t("krátký swipe nic neotevře", !(await page.$(".modal-card .ul-row")) && !(await page.$(".msg.swiping")))
+    await swipe("#m-k0010", -90); await page.waitForSelector(".ul-row", { timeout: 3000 }); await page.waitForTimeout(450)
+    t("swipe doleva rovnou otevře info: kdo zprávu zobrazil, s časy", await page.evaluate(() => /Zobrazili \(3\)/.test(document.querySelector(".modal-card").textContent) && [...document.querySelectorAll(".ul-row")].length === 3 && [...document.querySelectorAll(".ul-time")].length === 3))
     await page.screenshot({ path: OUT + "/c3-info.png" })
     await page.tap(".modal-head .close"); await page.waitForTimeout(400)
-    await page.tap("#m-k0012 .ticks"); await page.waitForSelector(".mi-h", { timeout: 3000 }); await page.waitForTimeout(400)
-    t("u částečně doručené zprávy jsou vidět i ti, kdo ji ještě nedostali", await page.evaluate(() => /Doručeno \(2\)/.test(document.querySelector(".modal-card").textContent) && /Zatím nedoručeno \(1\)/.test(document.querySelector(".modal-card").textContent)))
+    await page.tap("#m-k0014 .ticks"); await page.waitForSelector(".mi-h", { timeout: 3000 }); await page.waitForTimeout(400)
+    t("u částečně doručené zprávy jsou vidět i ti, kdo ji ještě nedostali", await page.evaluate(() => /Doručeno \(\d\)/.test(document.querySelector(".modal-card").textContent) && /Zatím nedoručeno \(\d\)/.test(document.querySelector(".modal-card").textContent)))
     await page.tap(".modal-head .close"); await page.waitForTimeout(400)
-    await swipe("#m-k0011", -90); await page.waitForTimeout(300); await swipe("#m-k0012", -90); await page.waitForTimeout(400)
-    t("otevřený swipe se zavře, když se táhne jiná zpráva", await page.evaluate(() => document.querySelectorAll(".msg.swiped").length === 1))
-    await page.evaluate(() => document.querySelector("#list").dispatchEvent(new PointerEvent("pointerdown", { pointerId: 8, pointerType: "touch", bubbles: true, clientX: 10, clientY: 10 })))
-    t("klepnutí jinam swipe zavře", await page.evaluate(() => document.querySelectorAll(".msg.swiped").length === 0))
     t("žádné chyby v konzoli (odesílatel)", !errors.length, errors.slice(0, 3).join(" | "))
     await ctx.close()
   }

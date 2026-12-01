@@ -365,6 +365,7 @@ function receiptInfo(m) {
   }
   return out
 }
+let lastMineId = null
 function ticksHtml(m) {
   const l = receiptInfo(m), nr = l.filter(x => x.r).length, nd = l.filter(x => x.d).length
   const st = !l.length || !nd || nd < l.length ? "sent" : nr === l.length ? "read" : "dlv"
@@ -709,6 +710,7 @@ function doRenderMessages(keepScroll, first, older, stick) {
   if (room.type === "thread" && room.starter) html += starterHtml(room)
   if (S.hasMore) html += `<div class="older"><button class="btn" data-act="older">Načíst starší zprávy</button></div>`
   else if (room.type === "channel") html += `<div class="start"><div class="start-ic">${ic("hash")}</div><h2>Začátek kanálu #${esc(room.name)}</h2>${room.topic ? `<p>${esc(room.topic)}</p>` : ""}</div>`
+  lastMineId = [...msgs].reverse().find(x => x.uid === S.uid)?.id || null   // fajfky jen u poslední vlastní zprávy
   let prev = null, dividerDone = !S.lastReadOpen
   for (const [i, m] of msgs.entries()) {
     if (!prev || !sameDay(prev.ts || 0, m.ts || 0)) html += `<div class="day" role="separator"><span>${esc(fmtDay(m.ts || Date.now()))}</span></div>`
@@ -717,9 +719,7 @@ function doRenderMessages(keepScroll, first, older, stick) {
     prev = m
   }
   if (!msgs.length && room.type === "thread") html += `<div class="start"><p>Zatím žádné zprávy. Napište první.</p></div>`
-  const swiped = $(".msg.swiped")?.dataset.mid   // odkrytá zpráva (swipe) zůstane odkrytá i po překreslení
   list.innerHTML = html
-  if (swiped) { const el = $("#m-" + CSS.escape(swiped)); if (el) { el.classList.add("swiped"); el.style.setProperty("--sw", -PEEK + "px") } }
 
   if (older) list.scrollTop = prevT + (list.scrollHeight - prevH)
   else if (first) {
@@ -757,7 +757,8 @@ function msgHtml(m, prev, next) {
   const quote = m.replyTo ? `<button class="msg-quote${toMe ? " to-me" : ""}" data-act="jump" data-mid="${esc(m.replyTo)}" aria-label="Odpověď na zprávu od ${esc(nameOf(m.ru))}, přejít na původní zprávu"><span>${esc(orig ? msgPreview(orig, 140) : (m.rs || "Původní zpráva"))}</span></button>` : ""
   const pinned = S.pins[m.id] ? `<span class="pinned" title="Připnuto">${ic("pin")}</span>` : ""
   // pod bublinou: připnutí, „upraveno“ a u poslední vlastní zprávy skupiny fajfky (v bublině je jen zpráva)
-  const meta = pinned || m.edited || (mine && !contNext) ? `<div class="msg-meta">${pinned}${m.edited ? `<span class="edited">upraveno</span>` : ""}${mine && !contNext ? ticksHtml(m) : ""}</div>` : ""
+  const lastMine = mine && m.id === lastMineId
+  const meta = pinned || m.edited || lastMine ? `<div class="msg-meta">${pinned}${m.edited ? `<span class="edited">upraveno</span>` : ""}${lastMine ? ticksHtml(m) : ""}</div>` : ""
   const head = !mine && !compact ? `<div class="msg-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(m.uid)}">${esc(nameOf(m.uid))}</button></div>` : ""
   return `<article class="msg${compact ? " compact cont-prev" : ""}${contNext ? " cont-next" : ""}${mine ? " mine" : ""}${stickerOnly ? " sticker-only" : ""}${mentioned ? " mentioned" : ""}${m.replyTo ? " has-reply" : ""}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}" tabindex="0" aria-label="Zpráva od ${esc(nameOf(m.uid))}" title="${esc(fmtDay(m.ts))}, ${esc(fmtTime(m.ts))}">
     ${mine ? "" : `<div class="msg-av">${contNext ? "" : `<button class="plain" data-act="profile" data-uid="${esc(m.uid)}" aria-label="Profil: ${esc(nameOf(m.uid))}">${avatar(m.uid, "sm")}</button>`}</div>`}
@@ -770,7 +771,7 @@ function msgHtml(m, prev, next) {
       ${meta}
       ${ths.map(t => `<button class="thread-chip" data-act="open-room" data-rid="${esc(t.id)}">${ic("threads")}<b>${esc(t.name)}</b><span>${t.count || 0} ${plural(t.count || 0, "odpověď", "odpovědi", "odpovědí")}${t.lastAt ? " · " + esc(fmtRel(t.lastAt)) : ""}</span>${ic("chevron")}</button>`).join("")}
     </div>
-    <div class="msg-peek" aria-hidden="true"><time>${esc(fmtTime(m.ts))}</time>${mine ? ticksHtml(m).replace("<button", "<span").replace("</button>", "</span>").replace(/ data-act="msg-info" data-mid="[^"]*"/, "") : ""}<button type="button" class="peek-info" data-act="msg-info" data-mid="${esc(m.id)}" tabindex="-1">Info</button></div>
+    <div class="msg-peek" aria-hidden="true"><time>${esc(fmtTime(m.ts))}</time><span class="peek-info">${ic("info")}Info</span></div>
     <div class="msg-tools" role="toolbar" aria-label="Akce se zprávou">
       ${canWrite() ? `<button class="icon-btn sm" data-act="react-pick" data-mid="${esc(m.id)}" aria-label="Přidat reakci" title="Reakce">${ic("smile")}</button><button class="icon-btn sm" data-act="reply" data-mid="${esc(m.id)}" aria-label="Odpovědět" title="Odpovědět">${ic("reply")}</button>` : ""}
       <button class="icon-btn sm" data-act="msg-menu" data-mid="${esc(m.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button>
@@ -830,7 +831,7 @@ function renderComposer(force) {
     <form class="comp" id="comp-form" autocomplete="off">
       <button type="button" class="icon-btn" data-act="comp-at" aria-label="Zmínit člena nebo kanál" title="Zmínit (@)">${ic("at")}</button>
       ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="attach" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button><input type="file" id="file-in" multiple hidden>`}
-      <textarea id="msg-input" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(room.type === "thread" ? "Napsat do vlákna " + room.name : "Napsat do #" + room.name)}" aria-label="Zpráva" enterkeyhint="send"></textarea>
+      <textarea id="msg-input" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="Aa" aria-label="${esc(room.type === "thread" ? "Zpráva do vlákna " + room.name : "Zpráva do #" + room.name)}" enterkeyhint="send"></textarea>
       ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="media-pick" aria-label="Samolepky a GIFy" title="Samolepky a GIFy">${ic("sticker")}</button>`}
       <button type="submit" class="icon-btn send" id="btn-send" aria-label="Odeslat" title="Odeslat">${ic("send")}</button>
     </form>`
@@ -985,16 +986,14 @@ function onPickerClick(e) {
   sendMedia(extra)
 }
 
-// Swipe doleva na telefonu odkryje u zprávy čas a tlačítko Info (kdo zprávu dostal a viděl a kdy)
-const PEEK = 96
-function closeSwipe() { $$(".msg.swiped").forEach(e => { e.classList.remove("swiped"); e.style.removeProperty("--sw") }) }
+// Swipe doleva na telefonu ukáže čas a po puštění (přetažení aspoň o SWIPE_OPEN) rovnou otevře informace o zprávě (kdo ji dostal a viděl a kdy)
+const PEEK = 96, SWIPE_OPEN = 64
 {
   const list = $("#list"); let sw = null, swallow = 0
   list.addEventListener("pointerdown", e => {
     if (e.pointerType !== "touch") return
     const art = e.target.closest(".msg")
-    if (!e.target.closest(".msg-peek")) $$(".msg.swiped").forEach(x => { if (x !== art) { x.classList.remove("swiped"); x.style.removeProperty("--sw") } })
-    sw = art && !e.target.closest("a, button, textarea, input, audio, video, .msg-peek") ? { art, x0: e.clientX, y0: e.clientY, id: e.pointerId, on: false, was: art.classList.contains("swiped") } : null
+    sw = art && !e.target.closest("a, button, textarea, input, audio, video, .msg-peek") ? { art, x0: e.clientX, y0: e.clientY, id: e.pointerId, on: false } : null
   })
   list.addEventListener("pointermove", e => {
     if (!sw || e.pointerId !== sw.id) return
@@ -1003,17 +1002,16 @@ function closeSwipe() { $$(".msg.swiped").forEach(e => { e.classList.remove("swi
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return }
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) { sw.on = true; sw.art.classList.add("swiping"); try { list.setPointerCapture(e.pointerId) } catch {} } else return
     }
-    sw.art.style.setProperty("--sw", Math.max(-PEEK, Math.min(0, (sw.was ? -PEEK : 0) + dx)) + "px")
+    sw.art.style.setProperty("--sw", Math.max(-PEEK, Math.min(0, dx)) + "px")
   })
   const end = e => {
     if (!sw || e.pointerId !== sw.id) return
     const s = sw; sw = null
     if (!s.on) return
     swallow = Date.now() + 350
-    const dx = e.clientX - s.x0, open = s.was ? dx > -40 ? true : false : dx < -44
-    s.art.classList.remove("swiping")
-    if (e.type !== "pointercancel" && (s.was ? dx < 40 : open)) { s.art.classList.add("swiped"); s.art.style.setProperty("--sw", -PEEK + "px") }
-    else { s.art.classList.remove("swiped"); s.art.style.removeProperty("--sw") }
+    const dx = e.clientX - s.x0
+    s.art.classList.remove("swiping"); s.art.style.removeProperty("--sw")
+    if (e.type !== "pointercancel" && dx <= -SWIPE_OPEN) msgInfo(s.art.dataset.mid)
   }
   list.addEventListener("pointerup", end); list.addEventListener("pointercancel", end)
   list.addEventListener("click", e => { if (Date.now() < swallow) { e.stopPropagation(); e.preventDefault() } }, true)
@@ -1680,7 +1678,7 @@ const ACTIONS = {
   "new-channel": () => { closeModal(); channelDialog(null) },
   seed: seedChannels,
   "manage-roles": () => rolesDialog(),
-  "msg-info": el => { closeSwipe(); msgInfo(el.dataset.mid) },
+  "msg-info": el => msgInfo(el.dataset.mid),
   "toggle-archive": () => { S.showArchive = !S.showArchive; renderRooms() },
   "cancel-banner": () => { if (S.editing) cancelEdit(); else { S.replyTo = null; renderComposer(true) } },
   reopen: () => setArchived(S.rid, false),

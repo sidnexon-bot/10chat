@@ -2,6 +2,14 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.1.0 (1. 12. 2026)
+Zjednodušení chatu a Feedu.
+- **Pole pro zprávu** má místo „Napsat do #kanál“ jen „Aa“ (název místnosti zůstává ve čtečkách jako popisek pole).
+- **Fajfky** jsou jen u poslední vlastní zprávy v konverzaci; starší zprávy je nemají (pokračující konverzace dokazuje, že odešly). Informace o doručení starší zprávy jde otevřít swipem nebo na počítači nabídkou zprávy.
+- **Swipe doleva** (telefon) ukáže čas a po puštění (přetažení aspoň o 64 px) rovnou otevře Informace o zprávě, jako ve WhatsAppu. Odkrytá lišta s tlačítkem Info je pryč.
+- **Feed**: pod příspěvkem jsou jen Reagovat a Komentovat (telefon i počítač); „Líbí se mi“ je mezi reakcemi (👍). U komentářů beze změny.
+Beze změny dat a pravidel, nasazuje se jen klient.
+
 ## 2.0.1 (1. 12. 2026)
 Oznámení a reakce: opravy po kontrole aplikace.
 - **Reakce na zprávu** jsou menší (výška 20 px, menší emoji i číslo) a visí převážně pod bublinou, takže nezakrývají text jednoslovných zpráv („Ok“, „Super“).
