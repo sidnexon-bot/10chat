@@ -186,7 +186,8 @@ export function createFeed(h) {
     const el = $("#feed-head"); if (!el) return
     const a = akceOf(st.aid)
     const nIn = h.unreadInbox()
-    const btns = `<div class="head-btns"><button class="icon-btn d-only${S.panel === "inbox" ? " on" : ""}" data-act="panel" data-panel="inbox" aria-label="Oznámení" title="Oznámení">${ic("bell")}${nIn ? `<b class="tb-badge">${nIn > 99 ? "99+" : nIn}</b>` : ""}</button><button class="icon-btn d-only${S.panel === "members" ? " on" : ""}" data-act="panel" data-panel="members" aria-label="Členové" title="Členové">${ic("users")}</button></div>`
+    const muteBtn = a ? `<button class="icon-btn" data-act="f-mute" aria-pressed="${h.isFeedMuted(st.aid)}" aria-label="${h.isFeedMuted(st.aid) ? "Zrušit ztlumení oznámení" : "Ztlumit oznámení z této akce"}" title="${h.isFeedMuted(st.aid) ? "Zrušit ztlumení" : "Ztlumit oznámení"}">${ic(h.isFeedMuted(st.aid) ? "bellOff" : "bell")}</button>` : ""
+    const btns = `<div class="head-btns">${muteBtn}<button class="icon-btn d-only${S.panel === "inbox" ? " on" : ""}" data-act="panel" data-panel="inbox" aria-label="Oznámení" title="Oznámení">${ic("bell")}${nIn ? `<b class="tb-badge">${nIn > 99 ? "99+" : nIn}</b>` : ""}</button><button class="icon-btn d-only${S.panel === "members" ? " on" : ""}" data-act="panel" data-panel="members" aria-label="Členové" title="Členové">${ic("users")}</button></div>`
     const back = `<button class="icon-btn back" data-act="f-back" aria-label="Zpět na seznam akcí">${ic("back")}</button>`
     if (!a) { el.innerHTML = `${back}<div class="head-main"><div class="head-t"><h1>Feed</h1><p class="topic">Zeď každé akce: příspěvky, komentáře a reakce</p></div></div>${btns}`; return }
     const sc = STATUS_CLS[a.status]
@@ -755,6 +756,7 @@ export function createFeed(h) {
   const actions = {
     "f-past": () => { st.showPast = !st.showPast; renderList() },
     "f-back": () => { h.setHash("#/feed") },
+    "f-mute": () => st.aid && h.toggleFeedMute(st.aid),
     "f-older": () => loadOlder(),
     "f-react": el => react(el.dataset.pid, el.dataset.tid, el.dataset.e),
     "f-react-pick": el => h.openEmojiPicker(el, null, e => react(el.dataset.pid, el.dataset.tid, e)),
@@ -797,7 +799,7 @@ export function createFeed(h) {
   }
 
   return {
-    listen, open, close, render, actions, markRead, unreadCount,
+    listen, open, close, render, renderHead, actions, markRead, unreadCount,
     get active() { return st.active }, get aid() { return st.aid }, state: st,
     akceName: aid => akceOf(aid)?.name || ""
   }

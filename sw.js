@@ -15,12 +15,21 @@ self.addEventListener("fetch", e => {
   e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {}); return r }).catch(() => caches.match(e.request).then(r => r || caches.match("index.html"))))
 })
 
+// Safari (i na iPhonu) vyžaduje u každého push viditelné oznámení; jinde stačí nic nezobrazit, když uživatel právě čte tu místnost.
+const NEEDS_SHOW = /iPhone|iPad|iPod/.test(self.navigator.userAgent) || (/Safari/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg|Firefox/.test(self.navigator.userAgent))
+const place = h => (h || "").split("/").slice(0, h && h.startsWith("#/feed") ? 3 : 2).join("/")
 self.addEventListener("push", e => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch { d = { body: e.data ? e.data.text() : "" } }
-  e.waitUntil(self.registration.showNotification(d.title || "10chat", {
-    body: d.body || "", tag: d.tag || undefined, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { hash: d.hash || "" }
-  }))
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+    const reading = list.some(c => c.visibilityState === "visible" && c.focused && d.hash && place(c.url.slice(c.url.indexOf("#"))) === place(d.hash))
+    if (reading && !NEEDS_SHOW) return
+    await self.registration.showNotification(d.title || "10chat", {
+      body: d.body || "", tag: d.tag || undefined, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { hash: d.hash || "" }, silent: reading
+    })
+    if (reading) { await new Promise(r => setTimeout(r, 1200)); (await self.registration.getNotifications({ tag: d.tag })).forEach(n => n.close()) }
+  })())
 })
 self.addEventListener("notificationclick", e => {
   e.notification.close()

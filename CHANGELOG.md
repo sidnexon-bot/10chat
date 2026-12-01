@@ -2,6 +2,17 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.0.1 (1. 12. 2026)
+Oznámení a reakce: opravy po kontrole aplikace.
+- **Reakce na zprávu** jsou menší (výška 20 px, menší emoji i číslo) a visí převážně pod bublinou, takže nezakrývají text jednoslovných zpráv („Ok“, „Super“).
+- **Push po zařízeních.** Přepínač „Oznámení na tomto zařízení“ nově platí opravdu jen pro dané zařízení; vypnutí na telefonu už nevypne oznámení na počítači. Server posílá na všechna zařízení s odběrem (`/chat/push`), příznak `prefs.push` už nekontroluje.
+- **Úprava zprávy**: kdo je zmíněn až při úpravě, dostane oznámení (kdo už zmíněn byl, podruhé ne).
+- **Feed**: zeď akce jde ztlumit zvonkem v záhlaví (klíč `muted/f_{akce}`, platí i na serveru) a ztlumené zdi jsou v Nastavení mezi ztlumenými místnostmi. Místní oznámení z Feedu otevře správný příspěvek.
+- Oznámení nemá zvuk ani se neukáže, když právě čtete danou místnost (kromě Safari, které oznámení vyžaduje vždy; tam zmizí za chvíli samo). Je-li na zařízení zapnutý push, místní oznámení se nezdvojuje.
+- Místní oznámení má stejný text jako push („vás zmínil/a: …“).
+- Řádek nad odpovědí: „Odpověděl(a) vám“ nebo „Odpověď pro Jméno“ (bez opakování jména autora). V oznámení se „# Kanál“ nezalamuje, přepínač vzhledu „Podle zařízení“ je na jednom řádku. Odstraněna zastaralá hláška o push na serveru.
+Vyžaduje nasazení funkce `chatPush` (kontrola ztlumení po zařízeních); starý klient s novým serverem funguje, jen starý přepínač nevypne push ostatních zařízení.
+
 ## 2.0.0 (1. 12. 2026)
 Kanály a vlákna: přístup, role, mazání, Messenger a potvrzení o doručení.
 - **Přístup do kanálů a vláken.** Při zakládání i úpravě se nastaví, kdo místnost nevidí, kdo ji jen čte a kdo v ní píše: podle rolí (vestavěné Umělecký vedoucí, Člen, Host i vlastní) a výjimkami pro osoby (včetně „Nevidí“). Správce a vlastník mají přístup vždy. Vlákno může mít vlastní přístup (jinak platí kanálu), nastavuje se při zakládání i později v nabídce ··· (Přístup k vláknu). V místnosti jen ke čtení je místo pole zpráv upozornění. Nevidí-li člen vlákno, nezobrazí se mu ani v postranním panelu.

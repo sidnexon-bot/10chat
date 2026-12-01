@@ -91,6 +91,9 @@ const channels = () => roomsArr().filter(r => r.type === "channel" && canRead(r)
 const threadsOf = cid => roomsArr().filter(r => r.type === "thread" && r.cid === cid && canRead(r)).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0))
 const roomTitle = r => (r.type === "channel" ? "# " : "") + r.name
 const muted = rid => !!S.prefs.muted?.[rid]
+const feedMuteKey = aid => "f_" + aid   // ztlumení zdi akce; stejný klíč čte i server (functions/chat.js)
+const notifMuted = n => muted(n.aid ? feedMuteKey(n.aid) : n.rid)
+const NOTIF_KIND = { mention: "vás zmínil/a", reply: "odpověděl/a na vaši zprávu", thread: "napsal/a ve vlákně, které sledujete", comment: "okomentoval/a váš příspěvek" }
 const readOf = rid => S.reads[rid] ?? S.users[S.uid]?.joinedAt ?? S.bootTs
 const unreadRoom = r => !muted(r.id) && (r.lastAt || 0) > readOf(r.id) && r.lastBy !== S.uid && !(S.rid === r.id && document.visibilityState === "visible")
 const inboxArr = () => Object.entries(S.inbox).map(([id, n]) => ({ id, ...n })).sort((a, b) => (b.ts || 0) - (a.ts || 0))
@@ -177,7 +180,7 @@ async function bootstrap(u) {
   setupRouter()
   showScreen("app")
   renderChrome()
-  registerSw()
+  registerSw().then(syncDevicePush)
   startVersionCheck()
   S.ready.all = true
 }
@@ -191,7 +194,7 @@ function listen() {
   F.onValue(R("roleUsers"), s => { S.roleUsers = s.val() || {} })
   F.onValue(R("users"), s => { S.users = s.val() || {}; renderRooms(); renderMembers(); renderMe(); if (S.rid) renderMessages(true) })
   F.onValue(R("reads/" + S.uid), s => { S.reads = s.val() || {}; renderRooms(); renderTabbar(); updateTitle() })
-  F.onValue(R("prefs/" + S.uid), s => { S.prefs = s.val() || {}; renderRooms(); renderHead() })
+  F.onValue(R("prefs/" + S.uid), s => { S.prefs = s.val() || {}; renderRooms(); renderHead(); Feed.renderHead() })
   F.onValue(R("follows/" + S.uid), s => { S.follows = s.val() || {}; renderRooms(); renderHead() })
   F.onValue(R("presence"), s => { S.presence = s.val() || {}; renderMembers() })
   F.onValue(R("stickers"), s => { S.stickers = s.val() || {}; refreshPicker() }, () => {})
@@ -498,7 +501,17 @@ async function submitEdit(raw) {
   if (!text && !(m.att || m.gif || m.st)) return toast("Zpráva nesmí být prázdná. Chcete-li ji odstranit, použijte Smazat.")
   if (text === m.text) return cancelEdit()
   try {
-    await F.update(R("messages/" + S.rid + "/" + m.id), { text, edited: F.serverTimestamp(), mentions: Object.keys(parseMentions(text)).length ? parseMentions(text) : null })
+    const mentions = parseMentions(text), room = S.rooms[S.rid]
+    const upd = { ["messages/" + S.rid + "/" + m.id + "/text"]: text, ["messages/" + S.rid + "/" + m.id + "/edited"]: F.serverTimestamp(), ["messages/" + S.rid + "/" + m.id + "/mentions"]: Object.keys(mentions).length ? mentions : null }
+    // kdo byl zmíněn až při úpravě, dostane oznámení; kdo už zmíněn byl, ne podruhé
+    const added = Object.fromEntries(Object.entries(mentions).filter(([k]) => !m.mentions?.[k]))
+    if (room && Object.keys(added).length) {
+      const rname = room.type === "thread" ? room.name : "# " + room.name
+      for (const [uid, kind] of recipientsOf(room, added, null, {})) {
+        upd["inbox/" + uid + "/" + F.push(R("inbox/" + uid)).key] = { kind, from: S.uid, rid: S.rid, mid: m.id, ts: F.serverTimestamp(), s: clip(snippet(text, 120), 120), rn: clip(rname, 60), read: false }
+      }
+    }
+    await F.update(R(""), upd)
     cancelEdit()
   } catch (e) { fail(e, "Úprava se nepodařila") }
 }
@@ -740,7 +753,7 @@ function msgHtml(m, prev, next) {
   const stickerOnly = !!m.st && !m.text && !m.att && !m.gif && !m.ref && !m.replyTo
   const orig = m.replyTo ? S.msgs.get(m.replyTo) : null
   const toMe = m.ru === S.uid, qName = toMe ? "vám" : nameOf(m.ru)
-  const replyLine = m.replyTo ? `<div class="reply-line">${ic("reply")}<span>${mine ? `Odpovídáte ${toMe ? "sobě" : esc(nameOf(m.ru))}` : `${esc(nameOf(m.uid))} odpověděl(a) ${esc(qName)}`}</span></div>` : ""
+  const replyLine = m.replyTo ? `<div class="reply-line">${ic("reply")}<span>${mine ? (toMe ? "Odpovídáte sobě" : `Odpověď pro ${esc(nameOf(m.ru))}`) : (toMe ? "Odpověděl(a) vám" : `Odpověď pro ${esc(nameOf(m.ru))}`)}</span></div>` : ""
   const quote = m.replyTo ? `<button class="msg-quote${toMe ? " to-me" : ""}" data-act="jump" data-mid="${esc(m.replyTo)}" aria-label="Odpověď na zprávu od ${esc(nameOf(m.ru))}, přejít na původní zprávu"><span>${esc(orig ? msgPreview(orig, 140) : (m.rs || "Původní zpráva"))}</span></button>` : ""
   const pinned = S.pins[m.id] ? `<span class="pinned" title="Připnuto">${ic("pin")}</span>` : ""
   // pod bublinou: připnutí, „upraveno“ a u poslední vlastní zprávy skupiny fajfky (v bublině je jen zpráva)
@@ -1069,7 +1082,7 @@ function onComposerKey(e) {
 function renderInbox() {
   const el = $("#panel-inbox"); if (!el) return
   const items = inboxArr()
-  const KIND = { mention: "vás zmínil/a", reply: "odpověděl/a na vaši zprávu", thread: "napsal/a ve vlákně, které sledujete", comment: "okomentoval/a váš příspěvek" }
+  const KIND = NOTIF_KIND
   el.innerHTML = `<header class="panel-head"><h2>Oznámení</h2>${items.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>` +
     (items.length ? `<div class="inbox">${items.map(n => `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-aid="${esc(n.aid || "")}" data-pid="${esc(n.pid || "")}" data-nid="${esc(n.id)}">
       ${avatar(n.from)}<span class="inb-t"><span><b>${esc(nameOf(n.from))}</b> ${esc(KIND[n.kind] || "vám napsal/a")} <em>${esc(n.rn || "")}</em></span><small>${esc(n.s || "")}</small><small class="when">${esc(fmtRel(n.ts))}</small></span>${n.read ? "" : '<span class="dot"></span>'}</button>`).join("")}</div>`
@@ -1507,8 +1520,8 @@ function quickDialog() {
 // ── Nastavení ───────────────────────────────────────────────────────
 function settingsDialog() {
   const perm = "Notification" in window ? Notification.permission : "unsupported"
-  const pushOn = !!S.prefs.push
-  const mutedRooms = Object.keys(S.prefs.muted || {}).filter(r => S.rooms[r])
+  const pushOn = devicePushOn()
+  const mutedRooms = Object.keys(S.prefs.muted || {}).filter(r => S.rooms[r] || (r.startsWith("f_") && Feed.akceName(r.slice(2))))
   const v = globalThis.TEN_VERSION?.version || ""
   const el = openModal({
     title: "Nastavení", body: `
@@ -1518,7 +1531,7 @@ function settingsDialog() {
     <h3 class="sec2">Oznámení</h3>
     <div class="set-row"><div><b>Oznámení na tomto zařízení</b><small>${perm === "unsupported" ? "Prohlížeč oznámení nepodporuje. Na iPhonu nejdřív přidejte aplikaci na plochu." : perm === "denied" ? "Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu." : "Zmínky, odpovědi a sledovaná vlákna i při zavřené aplikaci."}</small></div>
       <button class="switch${pushOn ? " on" : ""}" role="switch" aria-checked="${pushOn}" data-act="push-toggle" ${perm === "unsupported" || perm === "denied" ? "disabled" : ""} aria-label="Oznámení na tomto zařízení"><i></i></button></div>
-    ${mutedRooms.length ? `<h3 class="sec2">Ztlumené místnosti</h3>${mutedRooms.map(r => `<div class="set-row"><div><b>${esc(roomTitle({ ...S.rooms[r] }))}</b></div><button class="btn sm" data-act="unmute" data-rid="${esc(r)}">Zapnout</button></div>`).join("")}` : ""}
+    ${mutedRooms.length ? `<h3 class="sec2">Ztlumené místnosti</h3>${mutedRooms.map(r => `<div class="set-row"><div><b>${esc(S.rooms[r] ? roomTitle({ ...S.rooms[r] }) : "Feed: " + Feed.akceName(r.slice(2)))}</b></div><button class="btn sm" data-act="unmute" data-rid="${esc(r)}">Zapnout</button></div>`).join("")}` : ""}
     <h3 class="sec2">Další aplikace 10men</h3>
     <div class="links">${[["10base", "https://app.10men.cz"], ["10space", "https://space.10men.cz"], ["10korun", "https://cash.10men.cz"], ["Marek", "https://marek.10men.cz"]].map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(n)}${ic("external")}</a>`).join("")}</div>
     ${isMod() ? `<h3 class="sec2">Správa</h3><div class="links"><button class="btn" data-act="new-channel">Nový kanál</button><button class="btn" data-act="manage-roles">Správa rolí</button></div>` : ""}
@@ -1548,11 +1561,14 @@ async function subHash(endpoint) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint))
   return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("")
 }
+// Zapnutí oznámení platí jen pro toto zařízení (příznak v localStorage a odběr v /chat/push/{uid}/{hash}); ostatní zařízení se nemění.
+const DEV_PUSH = "10chat_push"
+const devicePushOn = () => lsGet(DEV_PUSH) === "1" && "Notification" in window && Notification.permission === "granted"
 async function enablePush() {
   if (!("Notification" in window)) return toast("Prohlížeč oznámení nepodporuje.")
   const perm = await Notification.requestPermission()
   if (perm !== "granted") { toast("Oznámení nejsou povolená."); return false }
-  await F.set(R(`prefs/${S.uid}/push`), true)
+  lsSet(DEV_PUSH, "1")
   try {
     if (!swReg) await registerSw()
     const reg = await navigator.serviceWorker.ready
@@ -1561,21 +1577,36 @@ async function enablePush() {
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID_PUBLIC) })
     const j = sub.toJSON()
     await F.set(R(`push/${S.uid}/${await subHash(j.endpoint)}`), { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: clip(navigator.userAgent, 120), ts: F.serverTimestamp() })
-  } catch (e) { console.warn("push", e); toast("Oznámení fungují, dokud je aplikace otevřená. Push při zavřené aplikaci zatím není zapnutý na serveru.", 5000) }
+    S.devSub = true
+  } catch (e) { console.warn("push", e); S.devSub = false; toast("Oznámení se na tomto zařízení nepodařilo zapnout naplno, fungují jen při otevřené aplikaci.", 5000) }
   return true
 }
 async function disablePush() {
-  await F.set(R(`prefs/${S.uid}/push`), null)
+  lsSet(DEV_PUSH, "")
+  S.devSub = false
   try {
     const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription()
     if (sub) { await F.remove(R(`push/${S.uid}/${await subHash(sub.endpoint)}`)).catch(() => {}); await sub.unsubscribe() }
   } catch {}
 }
+// po spuštění: zařízení, která push zapnula dřív (příznak jen v prefs.push), převést na příznak zařízení
+async function syncDevicePush() {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription()
+    S.devSub = !!sub && Notification.permission === "granted"
+    if (S.devSub && lsGet(DEV_PUSH) !== "1") lsSet(DEV_PUSH, "1")
+  } catch {}
+}
 function localNotify(n) {
-  if (!S.prefs.push || muted(n.rid) || !("Notification" in window) || Notification.permission !== "granted") return
-  if (document.visibilityState === "visible" && S.rid === n.rid) return
-  const body = `${n.s || ""}`, title = `${nameOf(n.from)} · ${n.rn || "10chat"}`
-  const opts = { body, tag: n.id, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { hash: `#/${n.rid}${n.mid ? "/" + n.mid : ""}` } }
+  // při zapnutém push doručí oznámení server (i při zavřené aplikaci), místní jen když zařízení odběr nemá
+  if (S.devSub || !devicePushOn() || notifMuted(n) || !("Notification" in window) || Notification.permission !== "granted") return
+  const here = n.aid ? Feed.active && Feed.aid === n.aid : S.rid === n.rid
+  if (document.visibilityState === "visible" && here) return
+  const title = `${nameOf(n.from)} · ${n.rn || "10chat"}`
+  const body = n.s ? `${NOTIF_KIND[n.kind] ? NOTIF_KIND[n.kind] + ": " : ""}${n.s}` : (NOTIF_KIND[n.kind] || "nová zpráva")
+  const hash = n.aid ? `#/feed/${n.aid}${n.pid ? "/" + n.pid : ""}${n.pid && n.mid ? "/" + n.mid : ""}` : `#/${n.rid}${n.mid ? "/" + n.mid : ""}`
+  const opts = { body, tag: n.id, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { hash } }
   try { (swReg ? swReg.showNotification(title, opts) : Promise.resolve(new Notification(title, opts))) } catch {}
 }
 
@@ -1604,6 +1635,7 @@ const Feed = createFeed({
   nameOf, firstName, avatar, roleOf, memberOfUid, textCtx, snippet, inboxArr, unreadInbox,
   toast, fail, openModal, closeModal, confirmDialog, openMenu, openEmojiPicker, copyText,
   isMod, canWrite: canWriteFeed, isDesktop, isTouch, setHash,
+  isFeedMuted: aid => muted(feedMuteKey(aid)), toggleFeedMute: aid => toggleMute(feedMuteKey(aid)),
   rerenderSide: () => { renderRooms(); renderTabbar() }
 })
 
