@@ -22,7 +22,7 @@ export const orderByKey = () => ({ t: "key" }), orderByChild = c => ({ t: "child
 export const serverTimestamp = () => ({ ".sv": "timestamp" }), increment = n => ({ ".sv": { increment: n } })
 export const onDisconnect = () => ({ set() { return Promise.resolve() }, remove() { return Promise.resolve() }, cancel() { return Promise.resolve() } })
 const rows = q => { let v = getAt(tree, q.path); if (!v || typeof v !== "object") return []; let ks = Object.keys(v).sort(); for (const c of q.cs || []) { if (c.t === "start") ks = ks.filter(k => k >= c.v); if (c.t === "end") ks = ks.filter(k => k <= c.v); if (c.t === "before") ks = ks.filter(k => k < c.v); if (c.t === "last") ks = ks.slice(-c.n) } return ks.map(k => [k, v[k]]) }
-const snap = (q, val, key) => ({ key, val: () => clone(val) ?? null, exists: () => val != null, size: val && typeof val === "object" ? Object.keys(val).length : 0,
+const snap = (q, val, key) => ({ key, val: () => clone(val) ?? null, exists: () => val != null && !(typeof val === "object" && !Object.keys(val).length), size: val && typeof val === "object" ? Object.keys(val).length : 0,
   forEach(cb) { if (val && typeof val === "object") for (const k of Object.keys(val).sort()) if (cb(snap(q, val[k], k))) return true; return false }, child: p => snap(q, getAt(val, p), parts(p).at(-1)), hasChildren: () => !!val && Object.keys(val).length > 0 })
 const qsnap = q => { if (!q.cs?.length) return snap(q, getAt(tree, q.path), q.key); const r = Object.fromEntries(rows(q)); return snap(q, Object.keys(r).length ? r : null, q.key) }
 export const get = async q => qsnap(q)

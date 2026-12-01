@@ -170,7 +170,7 @@ export function createCall(h) {
       wire(room, lk)
       await room.connect(tok.url, tok.token)
       h.closeModal(pre.el)
-      await markPresence(rid, first)
+      await markPresence(rid, first); a.joined = true
       buildOverlay(); show()
       room.startAudio().catch(() => {})
       if (mic) await setMic(true); else refreshAll()
@@ -188,8 +188,13 @@ export function createCall(h) {
     }
   }
 
+  // záznam o hovoru uprostřed konverzace kanálu (pole sys); nemění poslední zprávu, počty ani nepřečtené
+  const sysMsg = kind => ({ uid: S.uid, text: "", ts: F.serverTimestamp(), sys: kind })
+  const sysKey = rid => F.push(R("messages/" + rid)).key
   async function markPresence(rid, first) {
     const upd = {}
+    if (first) upd[`messages/${rid}/${sysKey(rid)}`] = sysMsg("start")
+    upd[`messages/${rid}/${sysKey(rid)}`] = sysMsg("join")
     upd[`calls/${rid}/p/${S.uid}`] = { ts: F.serverTimestamp(), n: String(h.nameOf(S.uid)).slice(0, 60) }
     const room = S.rooms[rid]
     if (first && room) {
@@ -260,13 +265,21 @@ export function createCall(h) {
     clearInterval(timer); timer = 0
     st.active = null
     try { F.onDisconnect(R(`calls/${a.rid}/p/${S.uid}`)).cancel?.() } catch {}
-    F.remove(R(`calls/${a.rid}/p/${S.uid}`)).catch(() => {})
+    F.remove(R(`calls/${a.rid}/p/${S.uid}`)).then(() => a.joined && endLog(a.rid, true)).catch(() => {})
     try { await a.room.disconnect() } catch {}
     for (const t of tiles.values()) t.el.remove()
     tiles.clear()
     overlay?.remove(); overlay = null; bar?.remove(); bar = null
     wake?.release?.().catch(() => {}); wake = null
     h.rerender()
+  }
+  // odchod z hovoru zapíše do kanálu „odpojil/a“ a poslední odcházející i „Hovor ukončen“ (u kanálu se ukončení ověří čtením, kdo v hovoru zůstal)
+  async function endLog(rid, verify) {
+    const upd = { [`messages/${rid}/${sysKey(rid)}`]: sysMsg("leave") }
+    let last = peopleIn(rid).every(u => u === S.uid)
+    if (verify) { try { last = !(await F.get(R(`calls/${rid}/p`))).exists() } catch {} }
+    if (last) upd[`messages/${rid}/${sysKey(rid)}`] = sysMsg("end")
+    return F.update(R(""), upd).catch(() => {})
   }
   const keepAwake = async () => { try { wake = await navigator.wakeLock?.request("screen") } catch {} }
 
@@ -512,7 +525,7 @@ export function createCall(h) {
   }
   document.addEventListener("keydown", e => { if (e.key === "Escape" && st.active && overlay && !overlay.classList.contains("hidden")) { if (!overlay.querySelector("#call-rx").classList.contains("hidden")) rxMenu(false); else if (st.panel) panel(st.panel) } })
   document.addEventListener("visibilitychange", () => { if (st.active && document.visibilityState === "visible" && !wake) keepAwake() })
-  addEventListener("pagehide", () => { if (st.active) { F.remove(R(`calls/${st.active.rid}/p/${S.uid}`)).catch(() => {}); st.active.room.disconnect() } })
+  addEventListener("pagehide", () => { if (st.active) { if (st.active.joined) endLog(st.active.rid, false); F.remove(R(`calls/${st.active.rid}/p/${S.uid}`)).catch(() => {}); st.active.room.disconnect() } })
 
   return { init, watch, headBtn, banner, live, peopleIn, canCall, inCall, actions, get enabled() { return st.enabled }, get active() { return st.active }, state: st }
 }

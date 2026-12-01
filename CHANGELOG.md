@@ -2,6 +2,13 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.4.0 (2. 12. 2026)
+Záznamy o hovoru v konverzaci.
+- Uprostřed kanálu nebo vlákna se objevují nenápadné červené řádky malým písmem, podobně jako oddělovač dnů: „Hovor zahájen 14:05“, „Jan se připojil/a k hovoru 14:05“, „Jan se odpojil/a 14:31“, „Hovor ukončen 14:31“.
+- Zapisuje je klient člověka, kterého se událost týká: připojení a odpojení každý za sebe, „Hovor ukončen“ ten, kdo odchází jako poslední. Záznamy nejsou zprávy: nemění poslední zprávu a počty v seznamu, nevyvolají nepřečtené ani oznámení, nemají fajfky, nedají se citovat, upravit ani reagovat na ně.
+- Odchod se zapíše i při zavření karty. Při pádu aplikace nebo ztrátě signálu řádek o odpojení chybí (kdo v hovoru je, ukazuje pruh v místnosti).
+Pravidla databáze: zprávy smějí mít pole `sys` (start, end, join, leave). Nasazuje se nejdřív pravidla, potom klient.
+
 ## 2.3.0 (2. 12. 2026)
 Interakce v hovoru.
 - **Zvednutí ruky:** tlačítko v ovládání, na dlaždici žlutá ikona ruky, ostatním se ukáže upozornění „… zvedá ruku“ a ozve se tón. Stav se přenáší jako atribut účastníka, takže ho vidí i ten, kdo se připojí později.

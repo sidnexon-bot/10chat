@@ -1073,6 +1073,7 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .day { gap: 0; margin: 18px 16px 8px; justify-content: center; }
 .day::before, .day::after { display: none; }
 .day span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.sys-line { margin: 10px 16px; text-align: center; color: var(--danger); font-size: 12px; line-height: 16px; }
 .msg.mine .msg-text a, .msg.mine .msg-text { color: inherit; }
 .msg.mine .att-file { background: rgba(255, 255, 255, .18); color: inherit; box-shadow: none; }
 .msg.mine .att-file small, .msg.mine .att-name, .msg.mine .att-name small, .msg.mine .att-media > .att-name { color: rgba(255, 255, 255, .88); }

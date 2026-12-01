@@ -319,7 +319,7 @@ function onNewMessage(m) {
   const box = $("#list")
   const mine = m.uid === S.uid
   const stick = atBottom()
-  if (!mine && !stick) { S.newBelow++; renderJump() }
+  if (!mine && !stick && !m.sys) { S.newBelow++; renderJump() }
   renderMessages(false, false, false, mine || stick)
   ackSoon()
   if (stick && document.visibilityState === "visible") markRead()
@@ -344,7 +344,7 @@ function ack() {
   const room = S.rooms[S.rid]; if (!room || !canRead(room)) return
   const vis = document.visibilityState === "visible" && atBottom(), since = RECEIPTS_FROM, upd = {}
   for (const m of S.msgs.values()) {
-    if (m.uid === S.uid || !m.ts || m.ts <= since) continue
+    if (m.uid === S.uid || m.sys || !m.ts || m.ts <= since) continue
     const mine = S.receipts[m.id]?.[S.uid], base = `receipts/${S.rid}/${m.id}/${S.uid}`
     if (!mine) upd[base] = vis ? { d: F.serverTimestamp(), r: F.serverTimestamp() } : { d: F.serverTimestamp() }
     else if (!mine.r && vis) upd[base + "/r"] = F.serverTimestamp()
@@ -715,13 +715,14 @@ function doRenderMessages(keepScroll, first, older, stick) {
   if (room.type === "thread" && room.starter) html += starterHtml(room)
   if (S.hasMore) html += `<div class="older"><button class="btn" data-act="older">Načíst starší zprávy</button></div>`
   else if (room.type === "channel") html += `<div class="start"><div class="start-ic">${ic("hash")}</div><h2>Začátek kanálu #${esc(room.name)}</h2>${room.topic ? `<p>${esc(room.topic)}</p>` : ""}</div>`
-  lastMineId = [...msgs].reverse().find(x => x.uid === S.uid)?.id || null   // fajfky jen u poslední vlastní zprávy
-  let prev = null, dividerDone = !S.lastReadOpen
+  lastMineId = [...msgs].reverse().find(x => x.uid === S.uid && !x.sys)?.id || null   // fajfky jen u poslední vlastní zprávy
+  let prev = null, prevAny = null, dividerDone = !S.lastReadOpen
   for (const [i, m] of msgs.entries()) {
-    if (!prev || !sameDay(prev.ts || 0, m.ts || 0)) html += `<div class="day" role="separator"><span>${esc(fmtDay(m.ts || Date.now()))}</span></div>`
-    if (!dividerDone && (m.ts || 0) > S.lastReadOpen && m.uid !== S.uid) { html += `<div class="newline" id="newline" role="separator"><span>Nové zprávy</span></div>`; dividerDone = true; prev = null }
+    if (m.sys && m.sys === "end" && prevAny?.sys === "end" && (m.ts || 0) - (prevAny.ts || 0) < 15e3) continue   // dva poslední odchozí zapsali konec hovoru oba
+    if (!prevAny || !sameDay(prevAny.ts || 0, m.ts || 0)) html += `<div class="day" role="separator"><span>${esc(fmtDay(m.ts || Date.now()))}</span></div>`
+    if (!dividerDone && !m.sys && (m.ts || 0) > S.lastReadOpen && m.uid !== S.uid) { html += `<div class="newline" id="newline" role="separator"><span>Nové zprávy</span></div>`; dividerDone = true; prev = null }
     html += msgHtml(m, prev, msgs[i + 1])
-    prev = m
+    prev = m.sys ? null : m; prevAny = m
   }
   if (!msgs.length && room.type === "thread") html += `<div class="start"><p>Zatím žádné zprávy. Napište první.</p></div>`
   list.innerHTML = html
@@ -743,8 +744,12 @@ function starterHtml(room) {
   return `<button class="starter" data-act="open-ref" data-rid="${esc(st.rid)}" data-mid="${esc(st.mid)}">${ic("threads")}<span><b>Vlákno ke zprávě od ${esc(nameOf(st.u))}</b><small>${esc(st.s)}</small></span>${ic("chevron")}</button>`
 }
 
-const isCont = (m, prev) => !!(prev && prev.uid === m.uid && (m.ts - prev.ts) < 5 * 60e3 && !m.replyTo && !m.ref && !m.mentions?.[S.uid] && sameDay(prev.ts, m.ts))
+const isCont = (m, prev) => !!(prev && !m.sys && !prev.sys && prev.uid === m.uid && (m.ts - prev.ts) < 5 * 60e3 && !m.replyTo && !m.ref && !m.mentions?.[S.uid] && sameDay(prev.ts, m.ts))
+const SYS_TEXT = { start: () => "Hovor zahájen", end: () => "Hovor ukončen", join: m => `${nameOf(m.uid)} se připojil/a k hovoru`, leave: m => `${nameOf(m.uid)} se odpojil/a` }
+const sysHtml = m => `<div class="sys-line" id="m-${esc(m.id)}" role="status">${esc(SYS_TEXT[m.sys]?.(m) || "Hovor")} ${esc(fmtTime(m.ts))}</div>`
+
 function msgHtml(m, prev, next) {
+  if (m.sys) return sysHtml(m)
   const mine = m.uid === S.uid
   const compact = isCont(m, prev), contNext = !!next && isCont(next, m)
   const mentioned = !mine && (m.mentions?.[S.uid] || Object.keys(m.mentions || {}).some(k => k[0] === "&" && textCtx().meInGroup(k.slice(1))))
@@ -1077,7 +1082,7 @@ function onComposerKey(e) {
     if (e.key === "Escape") { e.preventDefault(); return closeAc() }
   }
   if (e.key === "Escape") { if (S.editing) cancelEdit(); else if (S.replyTo) { S.replyTo = null; renderComposer(true) } }
-  if (e.key === "ArrowUp" && !e.target.value) { const mine = [...S.msgs.values()].reverse().find(m => m.uid === S.uid); if (mine) { e.preventDefault(); startEdit(mine) } }
+  if (e.key === "ArrowUp" && !e.target.value) { const mine = [...S.msgs.values()].reverse().find(m => m.uid === S.uid && !m.sys); if (mine) { e.preventDefault(); startEdit(mine) } }
   if (e.key === "Enter" && !e.shiftKey && !isTouch()) { e.preventDefault(); submitComposer() }
 }
 

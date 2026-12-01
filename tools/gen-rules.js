@@ -147,11 +147,12 @@ const chat = {
       ".write": `${M} && !newData.exists() && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`,
       $mid: {
         ".write": `${canWrite("$rid")} && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD})))`,
-        ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('ref').exists() || newData.child('att').exists() || newData.child('gif').exists() || newData.child('st').exists())",
+        ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('ref').exists() || newData.child('att').exists() || newData.child('gif').exists() || newData.child('st').exists() || newData.child('sys').exists())",
         uid: { ".validate": "newData.isString()" },
         text: { ".validate": str(4000, 0) },
         ts: { ".validate": num },
         edited: { ".validate": num },
+        sys: { ".validate": "newData.val() === 'start' || newData.val() === 'end' || newData.val() === 'join' || newData.val() === 'leave'" },   // záznam o hovoru uprostřed konverzace
         replyTo: { ".validate": str(64) },
         ru: { ".validate": str(64) },
         rs: { ".validate": str(100, 0) },
