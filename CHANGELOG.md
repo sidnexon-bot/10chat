@@ -2,6 +2,9 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 1.7.0 (1. 12. 2026)
+Feed na telefonu jako na Facebooku: příspěvek a pod ním řádek s počty (souhrn reakcí vlevo, „N komentářů“ vpravo) a tlačítka Líbí se mi, Komentovat, Reagovat; potom další příspěvek. Vlákna komentářů už nejsou pod příspěvky. Po klepnutí na „N komentářů“ nebo Komentovat vyjede zespoda karta až skoro nahoru, kde jsou vlákna (odpovědi, reakce, nabídky, rozbalování) a nahoře i dole zavřít křížkem nebo klepnutím mimo; dole je pole pro nový komentář, které se drží nad klávesnicí. Odkaz z oznámení na komentář otevře rovnou kartu. Počítač zůstává beze změny (komentáře pod příspěvkem). Beze změny dat a pravidel, nasazuje se jen klient.
+
 ## 1.6.1 (1. 12. 2026)
 Feed: komentáře a odpovědi mají stejný formát jako příspěvky. Řádek 1: tučné jméno, čas od zveřejnění a nabídka ···. Řádek 2: obsah. Řádek 3: tlačítka (Líbí se mi s počtem, Odpovědět, další reakce a štítky ostatních reakcí). Vlákno má dvě úrovně: příspěvek, komentář a pod ním odpovědi, mezi které patří i odpovědi na odpovědi (řadí se chronologicky vedle sebe, komu se odpovídá, ukazuje zmínka v textu). Avatar komentáře leží pod jménem autora příspěvku a avatar odpovědi pod jménem autora komentáře (na počítači navíc 32 px). Starší hlubší větve se zobrazí zploštěně. Beze změny dat a pravidel, nasazuje se jen klient.
 

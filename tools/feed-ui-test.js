@@ -292,16 +292,30 @@ const uploads = new Map()
     await page.tap(".akce >> nth=0"); await page.waitForSelector(".fpost", { timeout: 3000 })
     t("po otevření akce je vidět jen zeď bez spodní lišty", await page.evaluate(() => document.querySelector("#feed-list").offsetParent === null && getComputedStyle(document.querySelector("#tabbar")).display === "none"))
     await page.screenshot({ path: OUT + "/m2-wall.png" })
-    // vlákno odpovědí na telefonu (odsazení)
-    await page.tap(".fc [data-act=f-reply]"); await page.waitForSelector(".fc-new.reply textarea"); await page.keyboard.press("End"); await page.keyboard.type("Díky, domluveno"); await page.tap(".fc-new.reply .send"); await page.waitForSelector(".fc.d1", { timeout: 3000 })
-    await page.tap(".fc.d1 [data-act=f-reply]"); await page.waitForSelector(".fc-new.reply textarea"); await page.keyboard.type("Jasně"); await page.tap(".fc-new.reply .send"); await page.waitForFunction(() => document.querySelectorAll(".fc.d1").length === 2, null, { timeout: 3000 })
-    await page.screenshot({ path: OUT + "/m6-thread.png" })
-    t("na telefonu je avatar odpovědí pod jménem autora komentáře a vlákno má dvě úrovně", await page.evaluate(() => {
+    // telefon: výchozí rozložení jako na Facebooku, komentáře ve spodní kartě
+    t("na telefonu zeď nemá inline komentáře, jen počty a tlačítka", await page.evaluate(() => !document.querySelector(".fp-comments") && !!document.querySelector(".fpost .fp-stats .fp-count") && /1 komentář/.test(document.querySelector(".fpost .fp-count").textContent) && document.querySelectorAll(".fpost .fp-actions.m .fa-btn").length >= 2))
+    t("počty: reakce vlevo, komentáře vpravo", await page.evaluate(() => { const s = document.querySelector(".fpost .fp-stats"), c = s.querySelector(".fp-count").getBoundingClientRect(); return c.right > s.getBoundingClientRect().right - 8 && getComputedStyle(s).justifyContent === "space-between" }))
+    t("karta komentářů je zpočátku skrytá", await page.evaluate(() => document.querySelector("#feed-sheet").hidden))
+    await page.tap(".fpost .fp-count >> nth=0"); await page.waitForSelector("#feed-sheet .fs-card .fc", { timeout: 3000 }); await page.waitForTimeout(500)
+    await page.screenshot({ path: OUT + "/m6-sheet.png" })
+    t("klepnutí na „N komentářů“ vysune kartu skoro nahoru s vlákny", await page.evaluate(() => { const c = document.querySelector("#feed-sheet .fs-card").getBoundingClientRect(); return c.top > 10 && c.top < 90 && c.bottom >= innerHeight - 1 && !!document.querySelector("#feed-sheet .fc .fc-head") && !!document.querySelector("#feed-sheet .fs-foot textarea") && /1 komentář/.test(document.querySelector("#feed-sheet .fs-head h3").textContent) }))
+    await page.tap("#feed-sheet .fc [data-act=f-reply]"); await page.waitForSelector("#feed-sheet .fc-new.reply textarea"); await page.keyboard.press("End"); await page.keyboard.type("Díky, domluveno"); await page.tap("#feed-sheet .fc-new.reply .send"); await page.waitForSelector("#feed-sheet .fc.d1", { timeout: 3000 })
+    await page.tap("#feed-sheet .fc.d1 [data-act=f-reply]"); await page.waitForSelector("#feed-sheet .fc-new.reply textarea"); await page.keyboard.type("Jasně"); await page.tap("#feed-sheet .fc-new.reply .send"); await page.waitForFunction(() => document.querySelectorAll("#feed-sheet .fc.d1").length === 2, null, { timeout: 3000 })
+    await page.screenshot({ path: OUT + "/m7-thread.png" })
+    t("v kartě je avatar odpovědí pod jménem autora komentáře a vlákno má dvě úrovně", await page.evaluate(() => {
       const L = e => e.getBoundingClientRect().left, near = (x, y) => Math.abs(x - y) <= 1.5
-      const post = document.querySelector(".fpost"), postName = L(post.querySelector(".fp-head .msg-name"))
-      const c0 = document.querySelector(".fc.d0"), [c1, c2] = document.querySelectorAll(".fc.d1")
-      return near(L(c0.querySelector(".fc-av")), postName) && near(L(c1.querySelector(".fc-av")), L(c0.querySelector(".fc-head .msg-name"))) && near(L(c2.querySelector(".fc-av")), L(c0.querySelector(".fc-head .msg-name"))) && !document.querySelector(".fc.d2") && document.documentElement.scrollWidth <= innerWidth + 1
+      const c0 = document.querySelector("#feed-sheet .fc.d0"), [c1, c2] = document.querySelectorAll("#feed-sheet .fc.d1")
+      return near(L(c1.querySelector(".fc-av")), L(c0.querySelector(".fc-head .msg-name"))) && near(L(c2.querySelector(".fc-av")), L(c0.querySelector(".fc-head .msg-name"))) && !document.querySelector(".fc.d2") && document.documentElement.scrollWidth <= innerWidth + 1
     }))
+    await page.tap("#feed-sheet .fs-foot textarea"); await page.keyboard.type("Nový komentář v kartě"); await page.tap("#feed-sheet .fs-foot .send"); await page.waitForFunction(() => /Nový komentář v kartě/.test(document.querySelector("#feed-sheet .fs-scroll").textContent), null, { timeout: 3000 })
+    t("nový komentář se v kartě objeví a karta zůstane otevřená", await page.evaluate(() => !document.querySelector("#feed-sheet").hidden && document.documentElement.classList.contains("has-fsheet")))
+    await page.tap("#feed-sheet [data-act=f-thread-close].icon-btn"); await page.waitForTimeout(500)
+    t("křížek kartu zavře a stránka se zase posouvá", await page.evaluate(() => document.querySelector("#feed-sheet").hidden && !document.documentElement.classList.contains("has-fsheet")))
+    t("počet komentářů vpravo se aktualizoval", await page.evaluate(() => /4 komentáře/.test(document.querySelector(".fpost .fp-count").textContent)))
+    await page.tap(".fpost .fp-actions.m [data-act=f-thread] >> nth=0"); await page.waitForSelector("#feed-sheet .fs-card", { timeout: 3000 }); await page.waitForTimeout(500)
+    t("tlačítko Komentovat otevře kartu s aktivním polem", await page.evaluate(() => document.activeElement?.matches?.("#feed-sheet .fs-foot textarea")))
+    await page.tap("#feed-sheet .fs-backdrop", { position: { x: 100, y: 10 } }); await page.waitForTimeout(500)
+    t("klepnutí mimo kartu ji zavře", await page.evaluate(() => document.querySelector("#feed-sheet").hidden))
     // anketa na telefonu: editor, hotová anketa, úprava
     await page.tap("#feed-compose [data-act=f-poll]"); await page.waitForSelector("#feed-compose .poll-edit:not(.hidden)")
     await page.fill("#feed-compose [data-pt]", "Kdy zkoušíme?"); await page.tap("#feed-compose [data-pm='1']")

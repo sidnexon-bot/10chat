@@ -910,3 +910,33 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fc-replies, .fc.d1 > .fc-main > .fc-replies { margin-left: 0; padding-left: 32px; }
 /* telefon: avatar odpovědi leží pod jménem autora nadřazeného komentáře (bez dalšího odsazení) */
 @media (max-width: 480px) { .fc-replies, .fc.d1 > .fc-main > .fc-replies { padding-left: 0; } }
+
+/* ── Telefon: příspěvek jako na Facebooku (počty, tlačítka), komentáře ve spodní kartě ── */
+.fsheet[hidden] { display: none; }
+@media (max-width: 768px) {
+  .fp-stats { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px 8px; min-height: 36px; color: var(--muted); font-size: 14px; }
+  .fp-rx { display: inline-flex; align-items: center; gap: 6px; }
+  .fp-emo { font-size: 16px; letter-spacing: -2px; }
+  .fp-rx b { font-weight: 500; }
+  .fp-count { margin-left: auto; padding: 6px 2px; color: var(--muted); font-size: 14px; border-radius: var(--r-ctl); }
+  .fp-actions.m { display: flex; flex-wrap: nowrap; gap: 0; padding: 0; border-top: 1px solid var(--line); }
+  .fp-actions.m .fa-btn { flex: 1; min-width: 0; min-height: 44px; justify-content: center; gap: 8px; padding: 0 4px; color: var(--muted); font-size: 14px; font-weight: 600; }
+  .fp-actions.m .fa-btn.on { color: var(--accent); }
+  .fp-actions.m .fa-btn .ic { width: 20px; height: 20px; }
+  .fpost { padding-bottom: 0; }
+  html.has-fsheet, html.has-fsheet body { overflow: hidden; }
+  .fsheet { position: fixed; inset: 0; z-index: 60; }
+  .fs-backdrop { position: absolute; inset: 0; background: var(--overlay); opacity: 0; transition: opacity var(--m-slow) ease; }
+  .fsheet.in .fs-backdrop { opacity: 1; }
+  .fs-card { position: absolute; left: 0; right: 0; top: calc(var(--vvt, 0px) + var(--safe-t) + 28px); height: calc(var(--vvh, 100dvh) - var(--safe-t) - 28px); display: flex; flex-direction: column; background: var(--bg); border-radius: var(--r-win) var(--r-win) 0 0; box-shadow: 0 -8px 40px rgba(0, 0, 0, .18); overflow: hidden; transform: translateY(100%); transition: transform var(--m-slow) var(--ios); }
+  .fsheet.in .fs-card { transform: none; }
+  .fs-head { position: relative; flex: none; display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 52px; border-bottom: 1px solid var(--line); }
+  .fs-head h3 { font-size: 16px; line-height: 22px; font-weight: 600; }
+  .fs-head .icon-btn { position: absolute; right: 10px; top: 10px; }
+  .fs-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 14px; padding: 14px 16px; }
+  .fs-empty { padding: 40px 0; color: var(--muted); text-align: center; }
+  .fs-foot { flex: none; padding: 8px 12px calc(8px + var(--safe-b)); border-top: 1px solid var(--line); background: var(--bg); }
+  .fs-foot .fc-new { margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .fs-card, .fs-backdrop { transition: none; } }
+@media (min-width: 769px) { .fsheet { display: none !important; } }

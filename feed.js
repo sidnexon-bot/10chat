@@ -30,7 +30,7 @@ export function createFeed(h) {
     all: {}, meta: {}, reads: {}, ready: false, active: false,
     aid: null, jump: null, token: 0, unsubs: [],
     posts: new Map(), hasMore: false, oldest: null, comments: {}, reactions: {}, votes: {},
-    comp: {}, labels: new Map(), replying: null, openCm: new Set(), openRep: new Set(), showPast: false, q: ""
+    comp: {}, labels: new Map(), replying: null, sheet: null, openCm: new Set(), openRep: new Set(), showPast: false, q: ""
   }
   const akceList = () => feedAkce(st.all)
   const akceOf = aid => akceList().find(a => a.id === aid)
@@ -46,7 +46,7 @@ export function createFeed(h) {
   }
 
   function stop() { st.unsubs.forEach(u => { try { u() } catch {} }); st.unsubs = []; st.token++ }
-  function clearWall() { st.posts = new Map(); st.comments = {}; st.reactions = {}; st.votes = {}; st.hasMore = false; st.oldest = null; st.replying = null; st.openCm = new Set(); st.openRep = new Set() }
+  function clearWall() { st.sheet = null; st.posts = new Map(); st.comments = {}; st.reactions = {}; st.votes = {}; st.hasMore = false; st.oldest = null; st.replying = null; st.openCm = new Set(); st.openRep = new Set() }
 
   async function open(aid, pid, cid) {
     st.active = true
@@ -88,7 +88,7 @@ export function createFeed(h) {
       markRead()
     } catch (e) { h.fail(e, "Příspěvky se nepodařilo načíst") }
   }
-  function close() { st.active = false; stop(); st.aid = null; st.loaded = false; clearWall() }
+  function close() { st.active = false; stop(); st.aid = null; st.loaded = false; clearWall(); st.sheet = null; const sh = $("#feed-sheet"); if (sh && !sh.hidden) hideSheet(sh) }
 
   async function loadOlder() {
     if (!st.hasMore || !st.oldest) return
@@ -133,13 +133,18 @@ export function createFeed(h) {
       <span class="akce-t"><b>${esc(a.name)}</b><small>${esc(dateLine(a))}</small>${m.lastS ? `<small class="akce-last">${esc(fmtRel(m.lastAt))} · ${esc(m.lastS)}</small>` : `<small class="akce-last">Zatím bez příspěvků</small>`}</span>
       <span class="akce-side">${sc && sc !== "plan" ? `<span class="chip ${sc}">${esc(a.status)}</span>` : ""}${m.posts ? `<span class="akce-n">${ic("comment")}${m.posts}</span>` : ""}${un ? '<span class="dot" aria-label="Nové příspěvky"></span>' : ""}</span></a>`
   }
+  // Na telefonu je zeď jako na Facebooku: pod příspěvkem počty reakcí a komentářů a tlačítka; komentáře jsou ve spodní kartě po klepnutí na „N komentářů“
+  const mqPhone = matchMedia("(max-width: 768px)")
+  const phone = () => mqPhone.matches
+  mqPhone.addEventListener?.("change", () => { if (!phone()) closeThread(); renderPosts() })
   function ensureShell() {
     const host = $("#feed"); if (!host || host.dataset.built) return
     host.dataset.built = "1"
     host.innerHTML = `<div class="feed-list" id="feed-list"><header class="feed-list-head"><h2>Feed</h2>
         <div class="feed-search">${ic("search")}<input type="search" id="feed-q" placeholder="Hledat akci" aria-label="Hledat akci" autocomplete="off"></div></header>
         <div class="feed-items" id="feed-items"></div></div>
-      <div class="feed-wall" id="feed-wall"><header class="room-head" id="feed-head"></header><div class="feed-scroll" id="feed-scroll"><div class="feed-col"><div id="feed-compose"></div><div id="feed-posts"></div></div></div></div>`
+      <div class="feed-wall" id="feed-wall"><header class="room-head" id="feed-head"></header><div class="feed-scroll" id="feed-scroll"><div class="feed-col"><div id="feed-compose"></div><div id="feed-posts"></div></div></div></div>
+      <div class="fsheet" id="feed-sheet" hidden></div>`
     $("#feed-q").addEventListener("input", e => { st.q = e.target.value; renderList() })
     host.addEventListener("input", onInput)
     host.addEventListener("keydown", onKey)
@@ -196,7 +201,7 @@ export function createFeed(h) {
     if (!a) { el.innerHTML = st.ready ? `<div class="empty"><div class="empty-ic">${ic("calendar")}</div><h2>Akce nenalezena</h2><p>Tato akce už neexistuje, nebo je to zkouška (ty se ve Feedu nezobrazují).</p></div>` : ""; return }
     if (!st.loaded) { el.innerHTML = `<div class="feed-load"><div class="spinner"></div></div>`; return }
     const j = st.jump
-    if (j) { st.openCm.add(j.pid); if (j.cid) openChain(j.pid, st.comments[j.pid]?.[j.cid]?.parent) }
+    if (j) { st.openCm.add(j.pid); if (j.cid) { openChain(j.pid, st.comments[j.pid]?.[j.cid]?.parent); if (phone()) st.sheet = j.pid } }
     const active = document.activeElement, ck = active?.dataset?.ck, pos = ck ? [active.selectionStart, active.selectionEnd] : null
     const posts = [...st.posts.values()].sort((x, y) => y.id < x.id ? -1 : 1)
     el.innerHTML = (posts.length ? posts.map(postHtml).join("") : `<div class="empty"><div class="empty-ic">${ic("feed")}</div><h2>Zeď je zatím prázdná</h2><p>${h.canWrite() ? "Napište první příspěvek: domluvte dopravu, sdílejte fotky nebo nápady k této akci." : "Zatím tu nikdo nic nenapsal."}</p></div>`) +
@@ -204,7 +209,7 @@ export function createFeed(h) {
     for (const k of Object.keys(st.comp)) { if (k !== "post") { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(k)}"]`); if (ta) { ta.value = st.comp[k].text || ""; autosize(ta) } renderTray(k) } }
     if (ck) { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(ck)}"]`); if (ta) { ta.focus(); try { ta.setSelectionRange(pos[0], pos[1]) } catch {} } }
     if (st.replying && !ck) el.querySelector(`textarea[data-ck="${CSS.escape(st.replying)}"]`)?.focus()
-    doJump(); schedulePollTick()
+    renderSheet(); doJump(); schedulePollTick()
   }
 
   // čas jako na Facebooku: právě teď, před X m / h / d, od týdne datum
@@ -304,13 +309,57 @@ export function createFeed(h) {
         <button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button></header>
       <div class="fp-body">${textOf(p)}${mediaOf(p)}${imgs}</div>
       ${pollHtml(p)}
-      ${actionRow(p, n)}
-      <div class="fp-comments">
+      ${phone() ? phoneRows(p, n) : actionRow(p, n)}
+      ${phone() ? "" : `<div class="fp-comments">
         ${hidden > 0 ? `<button class="fc-more" data-act="f-expand" data-pid="${esc(p.id)}">Zobrazit starší komentáře (${hidden})</button>` : ""}
         ${shown.map(c => commentHtml(p, c, cms)).join("")}
         ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Komentář…")}</div>` : ""}
-      </div></article>`
+      </div>`}</article>`
   }
+  // telefon: řádek s počty (reakce vlevo, komentáře vpravo) a pod ním tlačítka
+  function phoneRows(p, n) {
+    const t = reactTotals(p.id, p.id), total = t.reduce((a, [, u]) => a + u.length, 0), can = h.canWrite()
+    const stats = total || n ? `<div class="fp-stats"><span class="fp-rx" ${total ? `title="${esc(t.map(([e, u]) => e + " " + u.length).join("  "))}"` : ""}>${total ? `<span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${total}</b>` : ""}</span>${n ? `<button class="fp-count" data-act="f-thread" data-pid="${esc(p.id)}">${n} ${plural(n, "komentář", "komentáře", "komentářů")}</button>` : ""}</div>` : ""
+    return `${stats}<div class="fp-actions m">
+      <button class="fa-btn${iLike(p.id, p.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, p.id)}" ${can ? "" : "disabled"}>${ic("thumb")}<span>Líbí se mi</span></button>
+      <button class="fa-btn" data-act="f-thread" data-pid="${esc(p.id)}" data-focus="1">${ic("comment")}<span>Komentovat</span></button>
+      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}<span>Reagovat</span></button>` : ""}</div>`
+  }
+
+  // spodní karta s vlákny komentářů (telefon)
+  const vv = window.visualViewport
+  function fitSheet() {
+    const el = $("#feed-sheet"); if (!el || el.hidden) return
+    el.style.setProperty("--vvh", (vv ? vv.height : innerHeight) + "px"); el.style.setProperty("--vvt", (vv ? vv.offsetTop : 0) + "px")
+  }
+  vv?.addEventListener("resize", fitSheet); vv?.addEventListener("scroll", fitSheet)
+  function renderSheet() {
+    const el = $("#feed-sheet"); if (!el) return
+    const p = st.sheet && st.posts.get(st.sheet)
+    if (!p || !phone()) { if (!el.hidden) hideSheet(el); return }
+    const wasOpen = !el.hidden, sc = $(".fs-scroll", el), top0 = sc ? sc.scrollTop : 0
+    const active = document.activeElement, inside = active && el.contains(active), ck = inside ? active.dataset?.ck : null, pos = ck ? [active.selectionStart, active.selectionEnd] : null
+    const cms = commentsOf(p.id), tops = cms.filter(c => !c.parent), n = cms.length
+    el.hidden = false
+    el.innerHTML = `<div class="fs-backdrop" data-act="f-thread-close"></div>
+      <section class="fs-card" role="dialog" aria-modal="true" aria-label="Komentáře">
+        <header class="fs-head"><h3>${n ? `${n} ${plural(n, "komentář", "komentáře", "komentářů")}` : "Komentáře"}</h3><button class="icon-btn sm" data-act="f-thread-close" aria-label="Zavřít komentáře">${ic("close")}</button></header>
+        <div class="fs-scroll">${tops.length ? tops.map(c => commentHtml(p, c, cms)).join("") : `<div class="fs-empty">Zatím tu nejsou žádné komentáře.${h.canWrite() ? " Napište první." : ""}</div>`}</div>
+        ${h.canWrite() ? `<div class="fs-foot"><div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Napsat komentář…")}</div></div>` : ""}
+      </section>`
+    document.documentElement.classList.add("has-fsheet")
+    fitSheet()
+    for (const k of Object.keys(st.comp)) { if (k !== "post") { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(k)}"]`); if (ta) { ta.value = st.comp[k].text || ""; autosize(ta) } renderTray(k) } }
+    const sc2 = $(".fs-scroll", el)
+    if (st.sheetStick) { st.sheetStick = false; sc2.scrollTop = sc2.scrollHeight } else sc2.scrollTop = top0
+    if (ck) { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(ck)}"]`); if (ta) { ta.focus(); try { ta.setSelectionRange(pos[0], pos[1]) } catch {} } }
+    else if (st.replying) el.querySelector(`textarea[data-ck="${CSS.escape(st.replying)}"]`)?.focus()
+    if (!wasOpen) requestAnimationFrame(() => el.classList.add("in"))
+    if (st.sheetFocus) { st.sheetFocus = false; taOf(`c:${p.id}`)?.focus() }
+  }
+  function hideSheet(el) { el.classList.remove("in"); el.hidden = true; el.innerHTML = ""; document.documentElement.classList.remove("has-fsheet") }
+  function openThread(pid, focus) { st.sheet = pid; st.sheetFocus = !!focus; renderSheet() }
+  function closeThread() { st.sheet = null; st.replying = null; const el = $("#feed-sheet"); if (el && !el.hidden) { el.classList.remove("in"); setTimeout(() => { if (!st.sheet) hideSheet(el) }, 300) } }
   // Vlákno má dvě úrovně: komentář a pod ním odpovědi (včetně odpovědí na odpovědi), které se řadí chronologicky vedle sebe a kdo komu odpovídá,
   // ukazuje zmínka v textu. Nové odpovědi se vždy věší na komentář nejvyšší úrovně; starší hlubší větve se vykreslí také zploštěně.
   const kids = (all, id) => all.filter(r => r.parent === id)
@@ -448,6 +497,7 @@ export function createFeed(h) {
       if (e.key === "Escape") { e.preventDefault(); return closeAc() }
     }
     if (e.key === "Escape" && st.replying === ta.dataset.ck) { st.replying = null; renderPosts() }
+    else if (e.key === "Escape" && st.sheet) { closeThread() }
     if (e.key === "Enter" && !e.shiftKey && !h.isTouch() && !isPost(ta.dataset.ck)) { e.preventDefault(); send(ta.dataset.ck) }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && isPost(ta.dataset.ck)) { e.preventDefault(); send(ta.dataset.ck) }
   }
@@ -577,7 +627,7 @@ export function createFeed(h) {
       if (st.replying === k) st.replying = null
       const ta = taOf(k); if (ta) { ta.value = ""; autosize(ta) }
       renderTray(k); if (isPost(k)) renderPollBox(); renderPosts()
-      if (!isPost(k)) { st.openCm.add(pid); if (parent) openChain(pid, parent); renderPosts() }
+      if (!isPost(k)) { st.openCm.add(pid); if (parent) openChain(pid, parent); else if (st.sheet === pid) st.sheetStick = true; renderPosts() }
     } catch (e) { c.busy = false; h.fail(e, isPost(k) ? "Příspěvek se nepodařilo odeslat" : "Komentář se nepodařilo odeslat"); return }
     c.busy = false
   }
@@ -663,6 +713,8 @@ export function createFeed(h) {
     "f-expand": el => { st.openCm.add(el.dataset.pid); renderPosts() },
     "f-replies": el => { st.openRep.add(el.dataset.cid); renderPosts() },
     "f-replies-hide": el => { st.openRep.delete(el.dataset.cid); if (st.replying === `c:${el.dataset.pid || ""}:${el.dataset.cid}`) st.replying = null; renderPosts() },
+    "f-thread": el => openThread(el.dataset.pid, el.dataset.focus === "1"),
+    "f-thread-close": () => closeThread(),
     "f-comment": el => { st.openCm.add(el.dataset.pid); renderPosts(); $(`textarea[data-ck="${CSS.escape("c:" + el.dataset.pid)}"]`)?.focus() },
     "f-reply": el => {
       const { pid, cid, ru } = el.dataset, k = `c:${pid}:${cid}`
