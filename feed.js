@@ -311,27 +311,30 @@ export function createFeed(h) {
         ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Komentář…")}</div>` : ""}
       </div></article>`
   }
-  // Vlákno komentářů je strom o třech úrovních (komentář → odpověď → odpověď na odpověď); odpověď na třetí úroveň se řadí vedle ní.
-  const MAX_DEPTH = 2
+  // Vlákno má dvě úrovně: komentář a pod ním odpovědi (včetně odpovědí na odpovědi), které se řadí chronologicky vedle sebe a kdo komu odpovídá,
+  // ukazuje zmínka v textu. Nové odpovědi se vždy věší na komentář nejvyšší úrovně; starší hlubší větve se vykreslí také zploštěně.
   const kids = (all, id) => all.filter(r => r.parent === id)
   const descendants = (all, id) => kids(all, id).flatMap(r => [r.id, ...descendants(all, r.id)])
   const openChain = (pid, cid) => { for (let g = 0; cid && g < 5; g++) { st.openRep.add(cid); cid = st.comments[pid]?.[cid]?.parent } }
-  function commentHtml(p, c, all, depth = 0) {
-    const sub = depth < MAX_DEPTH ? kids(all, c.id) : []
+  function commentHtml(p, c, all, depth = 0, rootId = c.id) {
+    const sub = depth === 0 ? descendants(all, c.id).map(id => all.find(x => x.id === id)).filter(Boolean).sort((a, b) => a.id < b.id ? -1 : 1) : []
     const total = descendants(all, c.id).length
     const rkey = `c:${p.id}:${c.id}`
-    const replyTo = depth >= MAX_DEPTH ? c.parent : c.id
+    const replyTo = depth === 0 ? c.id : rootId
     const open = st.openRep.has(c.id) || st.replying === rkey
-    const rt = reactTotals(p.id, c.id)
+    const lk = (reactTotals(p.id, c.id).find(([e]) => e === LIKE) || [0, []])[1].length
     const canW = h.canWrite()
     return `<div class="fc d${depth}" id="fc-${esc(c.id)}" data-cid="${esc(c.id)}" data-pid="${esc(p.id)}">
       <button class="plain fc-av" data-act="profile" data-uid="${esc(c.uid)}" aria-label="Profil: ${esc(h.nameOf(c.uid))}">${h.avatar(c.uid, "sm")}</button>
       <div class="fc-main">
-        <div class="fc-bubble"><button class="msg-name plain" data-act="profile" data-uid="${esc(c.uid)}">${esc(h.nameOf(c.uid))}</button>${textOf(c)}${mediaOf(c)}${imgsOf(c)}${rt.length ? reactChips(p.id, c.id, true) : ""}</div>
-        <div class="fc-meta">${canW ? `<button class="fc-link${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}">Líbí se mi</button><button class="fc-link" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce"><span class="fc-lbl">Reagovat</span>${ic("smile")}</button><button class="fc-link" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(replyTo)}" data-ru="${esc(c.uid)}">Odpovědět</button>` : ""}
-          <time title="${esc(fullTime(c.ts))}">${esc(relShort(c.ts))}</time>${c.edited ? '<span class="edited">upraveno</span>' : ""}<button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
+        <div class="fc-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(c.uid)}">${esc(h.nameOf(c.uid))}</button><span class="sep" aria-hidden="true">·</span><time datetime="${c.ts ? new Date(c.ts).toISOString() : ""}" title="${esc(fullTime(c.ts))}">${esc(relShort(c.ts))}</time>${c.edited ? '<span class="sep" aria-hidden="true">·</span><span class="edited">upraveno</span>' : ""}<button class="icon-btn sm fc-more-btn" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
+        <div class="fc-bubble">${textOf(c)}${mediaOf(c)}${imgsOf(c)}</div>
+        <div class="fc-meta">
+          <button class="fa-btn${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}" aria-label="Líbí se mi${lk ? ", " + lk : ""}" ${canW ? "" : "disabled"}>${ic("thumb")}${lk ? `<span>${lk}</span>` : ""}</button>
+          ${canW ? `<button class="fa-btn" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(replyTo)}" data-ru="${esc(c.uid)}" aria-label="Odpovědět" title="Odpovědět">${ic("comment")}</button><button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}
+          ${reactChips(p.id, c.id, true, LIKE)}</div>
         ${sub.length && !open ? `<button class="fc-more" data-act="f-replies" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="false">${ic("reply")} Zobrazit ${total} ${plural(total, "odpověď", "odpovědi", "odpovědí")}${ic("chevron")}</button>` : ""}
-        ${sub.length && open ? `<div class="fc-replies">${sub.map(r => commentHtml(p, r, all, depth + 1)).join("")}</div><button class="fc-more less" data-act="f-replies-hide" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="true">Skrýt odpovědi</button>` : ""}
+        ${sub.length && open ? `<div class="fc-replies">${sub.map(r => commentHtml(p, r, all, 1, c.id)).join("")}</div><button class="fc-more less" data-act="f-replies-hide" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="true">Skrýt odpovědi</button>` : ""}
         ${canW && st.replying === rkey ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Napsat odpověď…")}</div>` : ""}
       </div></div>`
   }

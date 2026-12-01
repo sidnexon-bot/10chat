@@ -2,6 +2,9 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 1.6.1 (1. 12. 2026)
+Feed: komentáře a odpovědi mají stejný formát jako příspěvky. Řádek 1: tučné jméno, čas od zveřejnění a nabídka ···. Řádek 2: obsah. Řádek 3: tlačítka (Líbí se mi s počtem, Odpovědět, další reakce a štítky ostatních reakcí). Vlákno má dvě úrovně: příspěvek, komentář a pod ním odpovědi, mezi které patří i odpovědi na odpovědi (řadí se chronologicky vedle sebe, komu se odpovídá, ukazuje zmínka v textu). Avatar komentáře leží pod jménem autora příspěvku a avatar odpovědi pod jménem autora komentáře (na počítači navíc 32 px). Starší hlubší větve se zobrazí zploštěně. Beze změny dat a pravidel, nasazuje se jen klient.
+
 ## 1.6.0 (1. 12. 2026)
 Feed: propracovanější anketa. Při vytváření se nahoře zadá název ankety, pod ním se vybere typ (jedna možnost, nebo více možností) a dole se přidávají možnosti (2 až 6) a datum uzávěrky; text příspěvku je u ankety nepovinný. V anketě s jednou volbou se hlasuje kolečkem, v anketě s více volbami zaškrtávacími políčky (hlas jde přidat, odebrat i změnit do uzávěrky); procenta u více voleb jsou podíl hlasujících. Autor může anketu po zveřejnění upravit (nabídka ··· u příspěvku, Upravit anketu): název, text možností, přidat či odebrat možnosti a posunout uzávěrku, včetně znovuotevření uzavřené ankety; typ jde změnit jen dokud nikdo nehlasoval. Hlasy pro odebranou možnost se přestanou počítat (před odebráním možnosti s hlasy aplikace varuje). Upravená anketa nese značku „upraveno“.
 Pravidla databáze: `poll` má volitelný `title` a `multi`, možnosti `o0` až `o5` (aspoň dvě), autor smí upravovat anketu včetně uzávěrky, hlas je řetězec (jedna volba) nebo objekt `{ id: true }` (více voleb). Hlasy z verze 1.5.0 (řetězec) zůstávají platné. Vyžaduje nasazení pravidel před nahráním klienta.

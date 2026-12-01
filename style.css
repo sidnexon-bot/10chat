@@ -829,7 +829,7 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fa-btn:disabled { opacity: .6; }
 .fa-btn.on { color: var(--accent); }
 .fp-actions .reacts { margin: 0 0 0 4px; }
-.fp-comments { padding: 4px 0 6px 50px; gap: 10px; }
+.fp-comments { padding: 4px 0 6px 46px; gap: 10px; }
 .fc-bubble { display: block; padding: 0; border-radius: 0; background: none; font-size: 14px; line-height: 20px; }
 .fc-bubble .msg-name { display: inline; margin-right: 6px; font-size: 14px; }
 .fc-bubble .msg-text { display: inline; font-size: 14px; line-height: 20px; }
@@ -846,7 +846,7 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fcomp .comp { background: none; box-shadow: inset 0 -1px 0 var(--line); border-radius: 0; padding: 0 0 0 2px; }
 .fcomp .comp:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
 .feed-comp .comp .icon-btn.on { color: var(--accent); background: var(--accent-soft); }
-@media (max-width: 480px) { .fp-body, .fp-comments { padding-left: 0; } .fp-actions { padding-left: 0; } }
+@media (max-width: 480px) { .fp-body { padding-left: 0; } .fp-actions { padding-left: 0; } }   /* komentáře zůstávají odsazené: avatar komentáře je pod jménem autora příspěvku */
 
 /* Anketa */
 .poll { margin: 8px 0 2px 50px; }
@@ -892,3 +892,21 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .pe-opts { display: flex; flex-direction: column; gap: 8px; }
 .poll-edit.in-modal { padding: 4px 0 0; }
 @media (min-width: 769px) { .pe-name { box-shadow: inset 0 0 0 1px var(--line); } .pe-name:focus { box-shadow: inset 0 0 0 2px var(--accent); } }
+
+/* Komentář ve stejném formátu jako příspěvek: 1) jméno · čas, 2) obsah, 3) tlačítka */
+.fc-head { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.fc-head .msg-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fc-head time, .fc-head .edited, .fc-head .sep { color: var(--muted); font-size: 12px; white-space: nowrap; flex: none; }
+.fc-head .fc-more-btn { margin: 0 -6px 0 auto; width: 28px; height: 28px; }
+.fc-bubble { margin-top: 1px; }
+.fc-bubble .msg-text { display: block; }
+.fc-meta { gap: 0; padding: 0; margin: 2px 0 0 -10px; align-items: center; flex-wrap: wrap; }
+.fc-meta .fa-btn { min-width: 36px; min-height: 34px; padding: 0 10px; }
+.fc-meta .fa-btn .ic { width: 18px; height: 18px; }
+.fc-meta .reacts { margin: 0 0 0 2px; }
+.fc-head .msg-name { color: var(--text); font-weight: 700; }
+
+/* Odpovědi výrazněji odsazené pod nadřazeným komentářem */
+.fc-replies, .fc.d1 > .fc-main > .fc-replies { margin-left: 0; padding-left: 32px; }
+/* telefon: avatar odpovědi leží pod jménem autora nadřazeného komentáře (bez dalšího odsazení) */
+@media (max-width: 480px) { .fc-replies, .fc.d1 > .fc-main > .fc-replies { padding-left: 0; } }
