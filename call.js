@@ -19,11 +19,46 @@ const loadLk = () => lkP || (lkP = new Promise((res, rej) => {
 
 const fmtDur = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60); return (h ? h + ":" + String(m % 60).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0") }
 
+// ── Zvuky (syntetizované, bez souborů) ──────────────────────────────
+let ac = null
+const audioCtx = () => { try { ac = ac || new (globalThis.AudioContext || globalThis.webkitAudioContext)() } catch {} return ac }
+const unlockAudio = () => { const c = audioCtx(); if (c && c.state === "suspended") c.resume().catch(() => {}) }
+function tones(list, vol = 0.14) {
+  const c = audioCtx(); if (!c || c.state !== "running") return
+  const t0 = c.currentTime + 0.03
+  for (const [from, to, hz] of list) {
+    const o = c.createOscillator(), g = c.createGain()
+    o.type = "sine"; o.frequency.value = hz
+    g.gain.setValueAtTime(0.0001, t0 + from)
+    g.gain.exponentialRampToValueAtTime(vol, t0 + from + 0.02)
+    g.gain.setValueAtTime(vol, t0 + to - 0.05)
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + to)
+    o.connect(g); g.connect(c.destination); o.start(t0 + from); o.stop(t0 + to + 0.02)
+  }
+}
+const RING = {
+  back: { every: 4000, list: [[0, 1, 425]] },
+  incoming: { every: 3000, list: [[0, 0.18, 784], [0.22, 0.4, 988], [0.8, 0.98, 784], [1.02, 1.2, 988]], vibrate: [200, 100, 200] }
+}
+const CHIME = { in: [[0, 0.12, 660], [0.12, 0.26, 880]], out: [[0, 0.12, 880], [0.12, 0.26, 520]] }
+
 export function createCall(h) {
   const { S, F, R } = h
   const st = { enabled: false, calls: {}, unsubs: {}, active: null, pre: null }
   const tiles = new Map()
   let overlay = null, bar = null, timer = 0, wake = null
+  let ring = null
+  const stopRing = kind => { if (ring && (!kind || ring.kind === kind)) { clearInterval(ring.iv); clearTimeout(ring.to); ring = null } }
+  function startRing(kind, maxMs, rid) {
+    stopRing()
+    if (document.visibilityState !== "visible") return
+    unlockAudio()
+    const r = RING[kind], play = () => { tones(r.list); if (r.vibrate) try { navigator.vibrate?.(r.vibrate) } catch {} }
+    play()
+    ring = { kind, rid, iv: setInterval(play, r.every), to: setTimeout(() => stopRing(), maxMs) }
+  }
+  const chime = k => tones(CHIME[k], 0.1)
+  globalThis.__callState = () => ({ ring: ring?.kind || "" }) // pro testy
 
   // ── Stav hovorů v místnostech ─────────────────────────────────────
   const canCall = room => !!room && S.role !== "GUEST" && !room.archived && h.levelOf(room) === "w"
@@ -36,15 +71,23 @@ export function createCall(h) {
       const r = await fetch(FN)
       st.enabled = !!(await r.json()).enabled
     } catch { st.enabled = false }
+    for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, unlockAudio, { passive: true })
     watch()
     h.rerender()
   }
   // sledování hovorů v místnostech, do kterých smí člen zavolat (pravidla dovolí číst jen je)
   function watch() {
     const want = new Set(st.enabled ? Object.entries(S.rooms).filter(([, r]) => canCall(r)).map(([id]) => id) : [])
-    for (const rid of Object.keys(st.unsubs)) if (!want.has(rid)) { st.unsubs[rid](); delete st.unsubs[rid]; delete st.calls[rid] }
+    for (const rid of Object.keys(st.unsubs)) if (!want.has(rid)) { st.unsubs[rid](); delete st.unsubs[rid]; delete st.calls[rid]; if (ring?.rid === rid) stopRing() }
     for (const rid of want) if (!st.unsubs[rid]) {
-      st.unsubs[rid] = F.onValue(R("calls/" + rid + "/p"), s => { st.calls[rid] = s.val() || {}; h.rerender(); if (inCall(rid)) refreshAll() }, () => {})
+      st.unsubs[rid] = F.onValue(R("calls/" + rid + "/p"), s => {
+        const was = peopleIn(rid).length > 0, first = !(rid in st.calls)
+        st.calls[rid] = s.val() || {}
+        const now = peopleIn(rid)
+        if (!first && !was && now.length && !inCall(rid) && !now.includes(S.uid) && !h.isMuted(rid)) startRing("incoming", 40000, rid)
+        else if (ring?.kind === "incoming" && ring.rid === rid && (!now.length || now.includes(S.uid))) stopRing("incoming")
+        h.rerender(); if (inCall(rid)) refreshAll()
+      }, () => {})
     }
   }
 
@@ -113,7 +156,7 @@ export function createCall(h) {
     const btn = pre.el.querySelector("#call-join"); btn.disabled = true; btn.textContent = "Připojuji…"
     const { rid, mic, cam } = pre
     try {
-      stopPreview()
+      stopPreview(); stopRing("incoming")
       const [lk, tok] = await Promise.all([loadLk(), api(rid)])
       const first = !live(rid)
       const room = new lk.Room({
@@ -132,6 +175,7 @@ export function createCall(h) {
       if (mic) await setMic(true); else refreshAll()
       if (cam) await setCam(true)
       keepAwake()
+      stopRing(); if (first) startRing("back", 60000, rid)
       timer = setInterval(tick, 1000); tick()
       refreshAll()
     } catch (e) {
@@ -161,6 +205,8 @@ export function createCall(h) {
   function wire(room, lk) {
     const E = lk.RoomEvent
     for (const ev of [E.ParticipantConnected, E.ParticipantDisconnected, E.TrackPublished, E.TrackUnpublished, E.TrackMuted, E.TrackUnmuted, E.LocalTrackPublished, E.LocalTrackUnpublished, E.ActiveSpeakersChanged, E.ParticipantNameChanged]) room.on(ev, refreshAll)
+    room.on(E.ParticipantConnected, () => { stopRing("back"); chime("in") })
+    room.on(E.ParticipantDisconnected, () => chime("out"))
     room.on(E.TrackSubscribed, (track, pub, p) => {
       if (track.kind === "audio") { const a = track.attach(); a.dataset.id = p.identity; box().appendChild(a) }
       refreshAll()
@@ -206,6 +252,7 @@ export function createCall(h) {
   async function cleanup(lost) {
     const a = st.active; if (!a) return
     a.leaving = true
+    stopRing()
     clearInterval(timer); timer = 0
     st.active = null
     try { F.onDisconnect(R(`calls/${a.rid}/p/${S.uid}`)).cancel?.() } catch {}

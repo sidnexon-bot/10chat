@@ -1644,7 +1644,7 @@ const Feed = createFeed({
 
 const Call = createCall({
   S, F, R, user: () => F.auth.currentUser,
-  nameOf, firstName, avatar, roleOf, memberOfUid, levelOf, levelFor, roomTitle, inboxArr, isTouch,
+  nameOf, firstName, avatar, roleOf, memberOfUid, levelOf, levelFor, roomTitle, inboxArr, isTouch, isMuted: muted,
   toast, openModal, closeModal,
   rerender: () => { renderHead(); renderRooms() }
 })

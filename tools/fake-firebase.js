@@ -27,6 +27,7 @@ const snap = (q, val, key) => ({ key, val: () => clone(val) ?? null, exists: () 
 const qsnap = q => { if (!q.cs?.length) return snap(q, getAt(tree, q.path), q.key); const r = Object.fromEntries(rows(q)); return snap(q, Object.keys(r).length ? r : null, q.key) }
 export const get = async q => qsnap(q)
 const notify = () => { for (const l of [...lis]) l.run() }
+globalThis.__remote = (path, v) => { setAt(path, v); notify() }
 export const onValue = (q, cb) => { let last; const l = { run() { const s = qsnap(q), j = JSON.stringify(s.val()); if (j !== last) { last = j; cb(s) } } }; lis.push(l); setTimeout(() => { last = undefined; l.run() }, 0); return () => lis.splice(lis.indexOf(l), 1) }
 const child = (kind, q, cb) => { let prev = null; const l = { run() { const cur = Object.fromEntries(rows(q)); if (prev === null) { prev = {}; for (const [k, v] of Object.entries(cur)) if (kind === "added") cb(snap(q, v, k)); prev = JSON.parse(JSON.stringify(cur)); return }
   for (const [k, v] of Object.entries(cur)) { if (!(k in prev)) { if (kind === "added") cb(snap(q, v, k)) } else if (JSON.stringify(prev[k]) !== JSON.stringify(v) && kind === "changed") cb(snap(q, v, k)) }

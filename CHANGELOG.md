@@ -2,6 +2,13 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.2.1 (2. 12. 2026)
+Zvuky hovorů.
+- **Vyzvánění u příjemce:** když se v místnosti, kterou nemáte ztlumenou, zahájí hovor, a aplikace je otevřená, ozve se vyzvánění (nejdéle 40 s; skončí připojením, ukončením hovoru nebo tím, že hovor někdo zavěsí). Na telefonech se k tomu rozvibruje zařízení.
+- **Vyzvánění u volajícího:** dokud je ve hovoru sám, slyší tón vyzvánění (nejdéle 60 s), jakmile se připojí další člen, utichne.
+- **Příchod a odchod účastníka** doprovází krátký tón.
+- Zvuky jsou syntetizované, bez souborů. Prohlížeč smí hrát zvuk až po prvním klepnutí nebo stisku klávesy v aplikaci; do té doby je ticho. Při zavřené aplikaci upozorní jen push oznámení, jehož zvuk určuje systém.
+
 ## 2.2.0 (1. 12. 2026)
 Konferenční hovory (až 11 členů) přes LiveKit Cloud.
 - **Hovor v kanálu nebo vlákně.** Tlačítko se sluchátkem v záhlaví místnosti. Před vstupem se vybere mikrofon a kamera (s náhledem). Kdo hovor zahájí, ostatním členům s právem psát do místnosti přijde oznámení („zahájil/a hovor“, push i v aplikaci); oznámení platí, jen dokud hovor běží.
