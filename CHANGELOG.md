@@ -2,6 +2,9 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 1.3.2 (1. 12. 2026)
+Telefon: přirozený posun stránky. Seznam kanálů, Oznámení, Členové, seznam akcí a zeď Feedu se posouvají celým dokumentem (gumové okraje, klepnutí na stavový řádek vrátí nahoru, Safari schová lištu), záhlaví zdi zůstává nahoře. Rámeček s vnitřním posunem zůstává jen v konverzaci (seznam zpráv se drží dole a nad klávesnicí). Menší odsazení pod polem zprávy na iPhonu (bylo 12 px + celá spodní zóna, teď o 12 px méně).
+
 ## 1.3.1 (1. 12. 2026)
 Vzhled a ovládání na telefonu: zakázané přibližování dvojklepem i štípnutím (iOS), pole komentáře má 16 px, takže stránku při psaní nepřiblíží. Feed: odstraněn zdvojený text nad polem příspěvku, kratší popisek komentáře (už se neořezává), „Reagovat“ pod komentářem je na telefonu ikona, takže řádek akcí se vejde do jednoho řádku, karty příspěvků jsou na telefonu bez okraje podle designových pravidel.
 Spodní lišta na iPhonu je stejná jako v 10base a 10space: Liquid Glass (rozostřený základ, okraj čočky, odlesk), vybraná záložka je kapka skla, která se přesouvá a jde ji chytit a přetáhnout prstem, při posunu dolů se lišta zmenší (bez popisků) a nahoře se vrátí. Má pevnou výšku 64 px a šířku nejvýš 420 px; v aplikaci přidané na plochu je soustředná s rohem displeje (odsazení R − 32 px, na iPhonu 15 23 px), takže zmizelo velké odsazení pod lištou. Nový soubor `glass.js`. Android beze změny.

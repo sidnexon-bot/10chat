@@ -295,7 +295,7 @@ html[data-platform="android"] .tabbar button.active .ic { background: var(--fill
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
 .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
-.composer { position: relative; flex: none; padding: 0 12px calc(12px + var(--safe-b)); }
+.composer { position: relative; flex: none; padding: 0 12px max(10px, calc(var(--safe-b) - 12px)); }
 .comp { display: flex; align-items: flex-end; gap: 4px; padding: 6px 6px 6px 8px; border-radius: var(--r-card); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--m-base) ease; }
 .comp:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
 .comp textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; padding: 9px 4px; max-height: 180px; line-height: 20px; outline: none; font-size: 16px; }
@@ -796,3 +796,15 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
   html[data-platform="apple"] .tabbar { bottom: max(8px, calc(var(--screen-r, 55px) - 32px)); width: calc(100% - 2 * max(8px, calc(var(--screen-r, 55px) - 32px))); max-width: 420px; }
 }
 @media (prefers-reduced-motion: reduce) { html[data-platform="apple"] .tabbar, html[data-platform="apple"] .tabbar button, .tabbar .lg-pill { transition: none !important; } }
+
+/* ── Telefon: přirozený posun stránky ──────────────────────────────────
+   Seznam kanálů, Oznámení, Členové, seznam akcí a zeď Feedu rolují celým dokumentem (gumové okraje, klepnutí na stavový řádek,
+   Safari schová lištu). Rámeček s vnitřním posunem zůstává jen v konverzaci, kde se seznam zpráv drží dole a nad klávesnicí. */
+@media (max-width: 768px) {
+  html:has(.app:is([data-view="list"], [data-view="feed"])), body:has(.app:is([data-view="list"], [data-view="feed"])) { height: auto; min-height: 100%; overflow: visible; overscroll-behavior: auto; }
+  .app:is([data-view="list"], [data-view="feed"]) { position: static; min-height: 100vh; min-height: 100dvh; }
+  .app:is([data-view="list"], [data-view="feed"]) :is(.panel, .feed-items, .feed-scroll) { overflow: visible; flex: none; min-height: 0; }
+  .app[data-view="feed"] .feed[data-v="wall"] { padding-top: 0; }
+  .app[data-view="feed"] .feed[data-v="wall"] #feed-head { position: sticky; top: 0; z-index: 5; padding-top: calc(8px + var(--safe-t)); }
+  .fpost, .fc { scroll-margin-top: calc(72px + var(--safe-t)); }
+}
