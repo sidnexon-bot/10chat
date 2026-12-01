@@ -65,8 +65,8 @@ async function call(user, path, init) {
   return j
 }
 
-export async function upload(user, blob, { kind, rid, name }) {
-  const q = new URLSearchParams({ kind, name, ...(rid ? { rid } : {}) })
+export async function upload(user, blob, { kind, rid, aid, name }) {
+  const q = new URLSearchParams({ kind, name, ...(rid ? { rid } : {}), ...(aid ? { aid } : {}) })
   return (await call(user, "chatUpload?" + q, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: blob })).file
 }
 

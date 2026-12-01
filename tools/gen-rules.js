@@ -22,6 +22,34 @@ const FILE_URL = "newData.isString() && newData.val().length <= 600 && newData.v
 const GIF_URL = "newData.isString() && newData.val().length <= 600 && newData.val().matches(/^https:\\/\\/media[0-9]*\\.giphy\\.com\\//)"
 const dim = { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000" }
 
+const msgAuthor = "root.child('chat/messages').child($rid).child($mid).child('uid').val() === auth.uid"
+const postAuthor = "root.child('chat/feed/posts').child($aid).child($pid).child('uid').val() === auth.uid"
+const AID = "$aid.matches(/^[A-Za-z0-9_-]{1,64}$/)"
+// příspěvek nebo komentář na zdi: zakládá člen (ne host) pod svým jménem, upravuje autor, maže autor nebo správce
+const feedWrite = `${M} && ${ROLE} !== 'GUEST' && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD})))`
+const parentAuthor = "(data.child('parent').exists() && root.child('chat/feed/comments').child($aid).child($pid).child(data.child('parent').val()).child('uid').val() === auth.uid)"
+const feedWriteC = `${M} && ${ROLE} !== 'GUEST' && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD} || ${parentAuthor})))`
+const feedBody = idx => ({
+  uid: { ".validate": "newData.isString()" },
+  text: { ".validate": str(4000, 0) },
+  ts: { ".validate": num },
+  edited: { ".validate": num },
+  mentions: { $m: { ".validate": "newData.isBoolean()" } },
+  att: {
+    $i: {
+      ".validate": `$i.matches(/^${idx}$/) && newData.hasChildren(['u', 'n', 's'])`,
+      u: { ".validate": FILE_URL }, n: { ".validate": str(120) }, m: { ".validate": str(80, 0) },
+      s: { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 20000000" }, w: dim, h: dim,
+      $o: { ".validate": false }
+    }
+  },
+  gif: {
+    ".validate": "newData.hasChildren(['u', 'w', 'h'])",
+    u: { ".validate": GIF_URL }, p: { ".validate": GIF_URL }, w: dim, h: dim, t: { ".validate": str(100, 0) },
+    $o: { ".validate": false }
+  }
+})
+
 const chat = {
   ".read": false,
   users: {
@@ -121,16 +149,72 @@ const chat = {
       $o: { ".validate": false }
     }
   },
+  // Feed: zeď každé akce (/akce/{aid}); příspěvky, komentáře s odpověďmi (jedna úroveň), reakce. Čte každý člen, píše člen (ne host).
+  feed: {
+    posts: {
+      $aid: {
+        ".read": M, ".validate": AID,
+        $pid: {
+          ".write": feedWrite,
+          ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('akce').child($aid).exists() && $pid.matches(/^[A-Za-z0-9_-]{1,64}$/)`,
+          ...feedBody("[0-5]"),
+          $other: { ".validate": false }
+        }
+      }
+    },
+    comments: {
+      $aid: {
+        ".read": M, ".validate": AID,
+        $pid: {
+          // všechny komentáře najednou smí smazat spolu s příspěvkem jeho autor nebo správce
+          ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor})`,
+          $cid: {
+            ".write": feedWriteC,
+            ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('chat/feed/posts').child($aid).child($pid).exists() && $cid.matches(/^[A-Za-z0-9_-]{1,64}$/) && (!newData.child('parent').exists() || (root.child('chat/feed/comments').child($aid).child($pid).child(newData.child('parent').val()).exists() && !root.child('chat/feed/comments').child($aid).child($pid).child(newData.child('parent').val()).child('parent').exists()))`,
+            ...feedBody("0"),
+            parent: { ".validate": str(64) }, ru: { ".validate": str(64) },
+            $other: { ".validate": false }
+          }
+        }
+      }
+    },
+    // přehled akce pro seznam: poslední příspěvek a počet příspěvků (upravuje každý, kdo smí psát)
+    meta: {
+      ".read": M,
+      $aid: {
+        ".write": `${M} && ${ROLE} !== 'GUEST'`, ".validate": AID,
+        lastAt: { ".validate": num }, lastBy: { ".validate": "newData.val() === auth.uid" }, lastS: { ".validate": str(120, 0) },
+        posts: { ".validate": `${num} && newData.val() >= 0` },
+        $other: { ".validate": false }
+      }
+    },
+    // reakce jsou pod příspěvkem: reactions/{akce}/{příspěvek}/{cíl = příspěvek nebo komentář}/{emoji}/{uid}
+    reactions: {
+      $aid: {
+        ".read": M,
+        $pid: {
+          // všechny reakce najednou smaže spolu s příspěvkem jeho autor nebo správce
+          ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor})`,
+          $tid: {
+            ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor} || root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('uid').val() === auth.uid || root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('uid').val() === auth.uid)`,
+            $emoji: { ".validate": "$emoji.length <= 16", $uid: { ".write": `${M} && ${ROLE} !== 'GUEST' && $uid === auth.uid`, ".validate": "newData.val() === true" } }
+          }
+        }
+      }
+    },
+    reads: { $uid: { ".read": `${M} && auth.uid === $uid`, ".write": `${M} && auth.uid === $uid`, $aid: { ".validate": num } } }
+  },
   reactions: {
     $rid: {
       ".read": canRead("$rid"),
-      $mid: { $emoji: { ".validate": "$emoji.length <= 16", $uid: { ".write": `${canWrite("$rid")} && $uid === auth.uid`, ".validate": "newData.val() === true" } } }
+      // celou skupinu reakcí smí smazat jen spolu se zprávou její autor nebo správce (smazání zprávy to dělá v jedné dávce)
+      $mid: { ".write": `${canWrite("$rid")} && !newData.exists() && (${MOD} || ${msgAuthor})`, $emoji: { ".validate": "$emoji.length <= 16", $uid: { ".write": `${canWrite("$rid")} && $uid === auth.uid`, ".validate": "newData.val() === true" } } }
     }
   },
   pins: {
     $rid: {
       ".read": canRead("$rid"),
-      $mid: { ".write": `${canWrite("$rid")} && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`, ".validate": num }
+      $mid: { ".write": `${canWrite("$rid")} && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid || (!newData.exists() && ${msgAuthor}))`, ".validate": num }
     }
   },
   typing: { $rid: { ".read": canRead("$rid"), $uid: { ".write": `${canWrite("$rid")} && $uid === auth.uid`, ".validate": num } } },
@@ -153,9 +237,9 @@ const chat = {
         // adresát oznámení označuje jako přečtené a maže; odesílatel zprávy smí založit nové oznámení jen pod svým jménem
         ".write": `${M} && (auth.uid === $uid || (!data.exists() && newData.child('from').val() === auth.uid))`,
         ".validate": "newData.hasChildren(['kind', 'from', 'rid', 'ts']) && newData.child('from').val() === (data.exists() ? data.child('from').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now)",
-        kind: { ".validate": "newData.val() === 'mention' || newData.val() === 'reply' || newData.val() === 'thread'" },
+        kind: { ".validate": "newData.val() === 'mention' || newData.val() === 'reply' || newData.val() === 'thread' || newData.val() === 'comment'" },
         from: { ".validate": "newData.isString()" },
-        rid: { ".validate": str(64) }, mid: { ".validate": str(64) },
+        rid: { ".validate": str(64) }, mid: { ".validate": str(64) }, aid: { ".validate": str(64) }, pid: { ".validate": str(64) },
         ts: { ".validate": num },
         s: { ".validate": str(120, 0) }, rn: { ".validate": str(80, 0) },
         read: { ".validate": "newData.isBoolean()" },

@@ -1,6 +1,7 @@
 // 10chat – chat skupiny 10men. Databáze i přihlášení jsou stejné jako v ostatních aplikacích (Firebase base-39f52).
 import * as F from "./firebase.js"
 import * as M from "./media.js"
+import { createFeed } from "./feed.js"
 import { esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
 
 const R = p => F.ref(F.db, "chat/" + p)
@@ -177,6 +178,7 @@ function listen() {
   F.onValue(R("follows/" + S.uid), s => { S.follows = s.val() || {}; renderRooms(); renderHead() })
   F.onValue(R("presence"), s => { S.presence = s.val() || {}; renderMembers() })
   F.onValue(R("stickers"), s => { S.stickers = s.val() || {}; refreshPicker() }, () => {})
+  Feed.listen()
   F.onValue(F.ref(F.db, ".info/connected"), s => {
     if (s.val() !== true) return
     const p = R("presence/" + S.uid)
@@ -198,10 +200,13 @@ function listen() {
 function setupRouter() {
   addEventListener("hashchange", () => route())
   matchMedia("(min-width: 769px)").addEventListener?.("change", renderChrome)
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); renderRooms(); updateTitle() } })
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); Feed.markRead(); renderRooms(); updateTitle() } })
 }
 function route(fromRooms) {
   if (!S.ready.rooms) return
+  const fm = location.hash.match(/^#\/feed(?:\/([\w-]+))?(?:\/([\w-]+))?(?:\/([\w-]+))?\/?$/)
+  if (fm) { if (S.rid) closeRoom(); S.panel = "rooms"; Feed.open(fm[1], fm[2], fm[3]); renderChrome(); return }
+  if (Feed.active) Feed.close()
   const [, rid, mid] = location.hash.match(/^#\/([\w-]+)(?:\/([\w-]+))?/) || []
   if (!rid) {
     if (S.rid) closeRoom()
@@ -514,11 +519,12 @@ function renderTyping() {
 // ═══════════════════════════════════════════════════════════════════
 function renderChrome() {
   const app = $("#app")
-  app.dataset.view = S.rid ? "room" : "list"
+  app.dataset.view = S.rid ? "room" : Feed.active ? "feed" : "list"
   app.dataset.panel = S.panel
   $$(".icon-btn[data-act=quick]").forEach(b => b.innerHTML = ic("search"))
   $$(".icon-btn[data-act=settings]").forEach(b => b.innerHTML = ic("sliders"))
   renderRooms(); renderHead(); renderMessages(false, true); renderComposer(); renderInbox(); renderMembers(); renderTabbar(); renderMe(); updateTitle()
+  if (Feed.active) Feed.render()
 }
 
 function renderMe() {
@@ -531,7 +537,9 @@ function renderRooms() {
   const chs = channels()
   const archived = roomsArr().filter(r => r.type === "channel" && r.archived && canRead(r))
   const active = chs.filter(c => !c.archived)
-  let html = `<div class="sec"><span>Kanály</span>${isMod() ? `<button class="icon-btn sm" data-act="new-channel" aria-label="Nový kanál" title="Nový kanál">${ic("plus")}</button>` : ""}</div>`
+  const nf = Feed.unreadCount()
+  let html = `<button class="room feed-row${Feed.active ? " active" : ""}${nf ? " unread" : ""}" data-act="open-feed" ${Feed.active ? 'aria-current="page"' : ""}>${ic("feed")}<span class="room-n">Feed akcí</span>${nf ? `<span class="badge" aria-label="Akce s novými příspěvky">${nf}</span>` : ""}</button>`
+  html += `<div class="sec"><span>Kanály</span>${isMod() ? `<button class="icon-btn sm" data-act="new-channel" aria-label="Nový kanál" title="Nový kanál">${ic("plus")}</button>` : ""}</div>`
   if (!active.length) {
     html += `<div class="empty-side"><p>${isMod() ? "Zatím tu nejsou žádné kanály." : "Správce zatím nevytvořil žádné kanály."}</p>${isMod() ? `<button class="btn primary" data-act="seed">Vytvořit základní kanály</button>` : ""}</div>`
   }
@@ -557,8 +565,9 @@ const isRestricted = ch => ROLE_KEYS.some(k => k !== "GUEST" && ch.roles?.[k] !=
 function renderTabbar() {
   const el = $("#tabbar"); if (!el) return
   const n = unreadInbox()
-  const tabs = [["rooms", "chat", "Kanály"], ["inbox", "bell", "Oznámení"], ["members", "users", "Členové"]]
-  el.innerHTML = tabs.map(([k, i, l]) => `<button class="${S.panel === k ? "active" : ""}" data-act="tab" data-tab="${k}" ${S.panel === k ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${k === "inbox" && n ? `<b class="tb-badge">${n > 99 ? "99+" : n}</b>` : ""}</button>`).join("") +
+  const tabs = [["rooms", "chat", "Kanály"], ["feed", "feed", "Feed"], ["inbox", "bell", "Oznámení"], ["members", "users", "Členové"]]
+  const nf = Feed.unreadCount(), on = k => k === "feed" ? Feed.active : (S.panel === k && !Feed.active)
+  el.innerHTML = tabs.map(([k, i, l]) => `<button class="${on(k) ? "active" : ""}" data-act="tab" data-tab="${k}" ${on(k) ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${k === "inbox" && n ? `<b class="tb-badge">${n > 99 ? "99+" : n}</b>` : ""}${k === "feed" && nf ? `<b class="tb-badge">${nf > 99 ? "99+" : nf}</b>` : ""}</button>`).join("") +
     `<button data-act="settings">${ic("sliders")}<span>Nastavení</span></button>`
 }
 
@@ -949,9 +958,9 @@ function onComposerKey(e) {
 function renderInbox() {
   const el = $("#panel-inbox"); if (!el) return
   const items = inboxArr()
-  const KIND = { mention: "vás zmínil/a", reply: "odpověděl/a na vaši zprávu", thread: "napsal/a ve vlákně, které sledujete" }
+  const KIND = { mention: "vás zmínil/a", reply: "odpověděl/a na vaši zprávu", thread: "napsal/a ve vlákně, které sledujete", comment: "okomentoval/a váš příspěvek" }
   el.innerHTML = `<header class="panel-head"><h2>Oznámení</h2>${items.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>` +
-    (items.length ? `<div class="inbox">${items.map(n => `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-nid="${esc(n.id)}">
+    (items.length ? `<div class="inbox">${items.map(n => `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-aid="${esc(n.aid || "")}" data-pid="${esc(n.pid || "")}" data-nid="${esc(n.id)}">
       ${avatar(n.from)}<span class="inb-t"><span><b>${esc(nameOf(n.from))}</b> ${esc(KIND[n.kind] || "vám napsal/a")} <em>${esc(n.rn || "")}</em></span><small>${esc(n.s || "")}</small><small class="when">${esc(fmtRel(n.ts))}</small></span>${n.read ? "" : '<span class="dot"></span>'}</button>`).join("")}</div>`
       : emptyState("Žádná oznámení", "Tady uvidíte zmínky, odpovědi na vaše zprávy a novinky ve sledovaných vláknech."))
 }
@@ -1027,10 +1036,10 @@ function openMenu(anchor, items, { title = "Akce", head = "" } = {}) {
   pop.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) { closePop(); run(b.dataset.do) } })
 }
 
-function openEmojiPicker(anchor, mid) {
+function openEmojiPicker(anchor, mid, cb) {
   const grid = [...QUICK_EMOJI, ...MORE_EMOJI]
   const html = `<div class="emoji-grid">${grid.map(e => `<button class="emo" data-e="${e}" aria-label="${e}">${e}</button>`).join("")}</div>`
-  const done = e => { if (e) toggleReaction(mid, e) }
+  const done = e => { if (e) (cb || (x => toggleReaction(mid, x)))(e) }
   if (!isDesktop()) {
     const el = openModal({ title: "Reakce", kind: "sheet-menu", body: html })
     el.addEventListener("click", ev => { const b = ev.target.closest(".emo"); if (b) { closeModal(el); done(b.dataset.e) } })
@@ -1321,13 +1330,30 @@ function startVersionCheck() {
 // ═══════════════════════════════════════════════════════════════════
 const msgOf = el => S.msgs.get(el.closest("[data-mid]")?.dataset.mid || el.dataset.mid)
 
+const Feed = createFeed({
+  S, F, R, ownBase: OWN_BASE,
+  nameOf, firstName, avatar, roleOf, memberOfUid, textCtx, snippet, inboxArr, unreadInbox,
+  toast, fail, openModal, closeModal, confirmDialog, openMenu, openEmojiPicker, copyText,
+  isMod, canWrite, isDesktop, isTouch, setHash,
+  rerenderSide: () => { renderRooms(); renderTabbar() }
+})
+
 const ACTIONS = {
   login, logout,
   "close-modal": () => closeModal(),
   "close-pop": closePop,
   "open-room": el => { setHash("#/" + el.dataset.rid); S.panel = "rooms" },
   back: () => { setHash("#/") },
-  tab: el => { S.panel = el.dataset.tab; if (S.panel === "rooms" && S.rid && !isDesktop()) closeRoom(); renderChrome() },
+  tab: el => {
+    const k = el.dataset.tab
+    if (k === "feed") { S.panel = "rooms"; if (Feed.active && !Feed.aid) renderChrome(); else setHash("#/feed"); return }
+    S.panel = k
+    if (Feed.active) { Feed.close(); setHash("#/"); return }
+    if (S.panel === "rooms" && S.rid && !isDesktop()) closeRoom()
+    renderChrome()
+  },
+  "open-feed": () => { S.panel = "rooms"; setHash("#/feed") },
+  ...Feed.actions,
   panel: el => { S.panel = S.panel === el.dataset.panel ? "rooms" : el.dataset.panel; renderChrome() },
   "tab-room": el => { S.tab = el.dataset.tab; renderHead(); renderMessages(false, S.tab === "messages") },
   quick: quickDialog, settings: settingsDialog, search: searchDialog, pins: pinsDialog,
@@ -1339,8 +1365,9 @@ const ACTIONS = {
   "react-pick": el => openEmojiPicker(el, el.dataset.mid),
   jump: el => jumpTo(el.dataset.mid),
   "open-ref": el => {
-    const { rid, mid, nid } = el.dataset
+    const { rid, mid, nid, aid, pid } = el.dataset
     if (nid && S.inbox[nid] && !S.inbox[nid].read) F.set(R(`inbox/${S.uid}/${nid}/read`), true).catch(() => {})
+    if (aid) { S.panel = "rooms"; closeModal(); setHash(`#/feed/${aid}${pid ? "/" + pid : ""}${pid && mid ? "/" + mid : ""}`); return }
     S.panel = "rooms"; closeModal()
     setHash("#/" + rid + (mid ? "/" + mid : "")); if (rid === S.rid && mid) jumpTo(mid)
   },

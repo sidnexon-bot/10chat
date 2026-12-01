@@ -74,7 +74,7 @@ const uploads = new Map()
   {
     const { page, errors } = await session({ viewport: { width: 1280, height: 820 } }, "http://localhost:8765/?platform=android")
     await page.waitForSelector("#panel-rooms .room", { timeout: 8000 })
-    await page.click("#panel-rooms .room >> nth=0")
+    await page.click("#panel-rooms .room:not(.feed-row) >> nth=0")
     await page.waitForSelector("#msg-input")
     t("v composeru je tlačítko přílohy a samolepek", !!(await page.$("[data-act=attach]")) && !!(await page.$("[data-act=media-pick]")))
 
@@ -145,7 +145,7 @@ const uploads = new Map()
   // ── Telefon ──
   {
     const { page, errors } = await session({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, "http://localhost:8765/?platform=ios")
-    await page.waitForSelector("#panel-rooms .room", { timeout: 8000 }); await page.click("#panel-rooms .room >> nth=0"); await page.waitForSelector("#msg-input")
+    await page.waitForSelector("#panel-rooms .room", { timeout: 8000 }); await page.click("#panel-rooms .room:not(.feed-row) >> nth=0"); await page.waitForSelector("#msg-input")
     await page.setInputFiles("#file-in", [OUT + "/foto.png", OUT + "/noty.pdf"]); await page.waitForSelector(".tray-item.ok >> nth=1", { timeout: 6000 }).catch(() => {})
     await page.tap("#btn-send"); await page.waitForSelector(".msg.mine .att-img", { timeout: 4000 }).catch(() => {})
     await page.tap("[data-act=media-pick]"); await page.waitForSelector(".mp-sheet .mp-e", { timeout: 3000 }).catch(() => {})

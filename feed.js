@@ -1,0 +1,540 @@
+// Feed: zeď každé akce z /akce (kromě zkoušek). Příspěvky, komentáře s odpovědmi (jedna úroveň, jako na Facebooku) a reakce.
+// Data: /chat/feed/posts/{akce}/{příspěvek}, comments/{akce}/{příspěvek}/{komentář}, reactions/{akce}/{příspěvek}/{cíl}/{emoji}/{uid},
+// meta/{akce} (poslední aktivita a počet příspěvků pro seznam), reads/{uid}/{akce}. Přílohy jdou přes funkci chatUpload (?kind=feed&aid=…).
+import { esc, $, $$, ic, fmtRel, fmtTime, plural, renderText, imageUrls, clip, fold } from "./util.js"
+import * as M from "./media.js"
+
+const PAGE = 15
+const MAX_TEXT = 4000
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}/
+const LIKE = "👍"
+const REACT_EMOJI = ["👍", "❤️", "😂", "🎉", "🙏", "👀", "😮", "😢"]
+const STATUS_CLS = { "Plánovaná": "plan", "Proběhlá": "done", "Zrušená": "cancel", "Nápad": "idea" }
+
+// Zkoušky se ve Feedu nezobrazují (typ Zkouška, nebo „zkouška“ v názvu); šablony opakujících se akcí také ne.
+export const isRehearsal = a => a?.type === "Zkouška" || /zkou[sš]k/i.test(a?.name || "")
+const cleanText = v => { const s = String(v || "").trim(); return s && !/^\[.*\]$/.test(s) ? s : "" }
+export function feedAkce(all) {
+  return Object.entries(all || {})
+    .filter(([id, a]) => a && ID_RE.test(id) && !a.is_template && cleanText(a.name) && !isRehearsal(a))
+    .map(([id, a]) => ({ id, name: cleanText(a.name), date: DATE_RE.test(a.date || "") ? a.date.slice(0, 10) : "", end: DATE_RE.test(a.date_end || "") ? a.date_end.slice(0, 10) : "", place: cleanText(a.place), type: a.type || "", status: a.status || "" }))
+}
+const fmtDate = d => d ? new Date(d + "T12:00:00").toLocaleDateString("cs-CZ", { weekday: "short", day: "numeric", month: "numeric", year: "numeric" }) : ""
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
+const dateLine = a => [a.date ? fmtDate(a.date) + (a.end && a.end !== a.date ? " – " + fmtDate(a.end) : "") : "Bez termínu", a.place].filter(Boolean).join(" · ")
+
+export function createFeed(h) {
+  const { S, F, R } = h
+  const st = {
+    all: {}, meta: {}, reads: {}, ready: false, active: false,
+    aid: null, jump: null, token: 0, unsubs: [],
+    posts: new Map(), hasMore: false, oldest: null, comments: {}, reactions: {},
+    comp: {}, labels: new Map(), replying: null, openCm: new Set(), openRep: new Set(), showPast: false, q: ""
+  }
+  const akceList = () => feedAkce(st.all)
+  const akceOf = aid => akceList().find(a => a.id === aid)
+  const readOf = aid => st.reads[aid] ?? S.users[S.uid]?.joinedAt ?? S.bootTs
+  const unreadAkce = a => { const m = st.meta[a.id]; return !!m && (m.lastAt || 0) > readOf(a.id) && m.lastBy !== S.uid }
+  const unreadCount = () => akceList().filter(unreadAkce).length
+
+  // ── Odběry dat ──────────────────────────────────────────────────
+  function listen() {
+    F.onValue(F.ref(F.db, "akce"), s => { st.all = s.val() || {}; st.ready = true; if (st.active) render(); h.rerenderSide() }, () => { st.ready = true })
+    F.onValue(R("feed/meta"), s => { st.meta = s.val() || {}; if (st.active) renderList(); h.rerenderSide() }, () => {})
+    F.onValue(R("feed/reads/" + S.uid), s => { st.reads = s.val() || {}; if (st.active) renderList(); h.rerenderSide() }, () => {})
+  }
+
+  function stop() { st.unsubs.forEach(u => { try { u() } catch {} }); st.unsubs = []; st.token++ }
+  function clearWall() { st.posts = new Map(); st.comments = {}; st.reactions = {}; st.hasMore = false; st.oldest = null; st.replying = null; st.openCm = new Set(); st.openRep = new Set() }
+
+  async function open(aid, pid, cid) {
+    st.active = true
+    if (!aid && h.isDesktop()) {
+      const list = sorted(akceList())
+      const first = [...list.upcoming, ...list.undated, ...list.past][0]
+      aid = (list.upcoming.find(unreadAkce) || first)?.id
+      if (aid) history.replaceState(null, "", "#/feed/" + aid)
+    }
+    if (aid && !ID_RE.test(aid)) aid = null
+    st.jump = pid ? { pid, cid: cid || null } : null
+    if (aid === st.aid && st.unsubs.length) { render(); renderPosts(); return }
+    stop(); clearWall(); st.loaded = false
+    Object.values(st.comp).forEach(c => (c.files || []).forEach(i => i.previewUrl && URL.revokeObjectURL(i.previewUrl))); st.comp = {}
+    st.aid = aid || null
+    render()
+    if (!aid) return
+    const token = st.token
+    try {
+      const base = R("feed/posts/" + aid)
+      const snap = await F.get(F.query(base, F.orderByKey(), F.limitToLast(PAGE)))
+      if (token !== st.token) return
+      snap.forEach(c => { st.posts.set(c.key, { id: c.key, ...c.val() }) })
+      st.hasMore = snap.size >= PAGE
+      st.oldest = st.posts.size ? [...st.posts.keys()][0] : null
+      if (pid && !st.posts.has(pid)) { const one = await F.get(R(`feed/posts/${aid}/${pid}`)).catch(() => null); if (one?.exists()) st.posts.set(pid, { id: pid, ...one.val() }) }
+      if (token !== st.token) return
+      const live = F.query(base, F.orderByKey(), ...(st.oldest ? [F.startAt(st.oldest)] : []))
+      st.unsubs.push(
+        F.onChildAdded(live, c => { if (token !== st.token) return; const had = st.posts.has(c.key); st.posts.set(c.key, { id: c.key, ...c.val() }); if (!had && st.loaded) { renderPosts(); markRead() } }),
+        F.onChildChanged(live, c => { if (token !== st.token) return; st.posts.set(c.key, { id: c.key, ...c.val() }); renderPosts() }),
+        F.onChildRemoved(live, c => { if (token !== st.token) return; st.posts.delete(c.key); renderPosts() }),
+        F.onValue(R("feed/comments/" + aid), s => { if (token !== st.token) return; st.comments = s.val() || {}; renderPosts() }),
+        F.onValue(R("feed/reactions/" + aid), s => { if (token !== st.token) return; st.reactions = s.val() || {}; renderPosts() })
+      )
+      st.loaded = true
+      renderPosts()
+      markRead()
+    } catch (e) { h.fail(e, "Příspěvky se nepodařilo načíst") }
+  }
+  function close() { st.active = false; stop(); st.aid = null; st.loaded = false; clearWall() }
+
+  async function loadOlder() {
+    if (!st.hasMore || !st.oldest) return
+    try {
+      const snap = await F.get(F.query(R("feed/posts/" + st.aid), F.orderByKey(), F.endBefore(st.oldest), F.limitToLast(PAGE)))
+      const add = []; snap.forEach(c => { add.push([c.key, { id: c.key, ...c.val() }]) })
+      st.posts = new Map([...add, ...st.posts])
+      st.hasMore = snap.size >= PAGE
+      st.oldest = add.length ? add[0][0] : st.oldest
+      renderPosts()
+    } catch (e) { h.fail(e, "Starší příspěvky se nepodařilo načíst") }
+  }
+
+  let readT
+  function markRead() {
+    clearTimeout(readT)
+    readT = setTimeout(() => {
+      if (!st.active || !st.aid || document.visibilityState !== "visible") return
+      const m = st.meta[st.aid]
+      if (m && (m.lastAt || 0) > (st.reads[st.aid] || 0) || (m && st.reads[st.aid] == null)) F.set(R(`feed/reads/${S.uid}/${st.aid}`), F.serverTimestamp()).catch(() => {})
+      const upd = {}
+      for (const n of h.inboxArr()) if (!n.read && n.aid === st.aid) upd[`inbox/${S.uid}/${n.id}/read`] = true
+      if (Object.keys(upd).length) F.update(R(""), upd).catch(() => {})
+    }, 500)
+  }
+
+  // ── Seznam akcí ─────────────────────────────────────────────────
+  function sorted(list) {
+    const today = todayIso(), q = fold(st.q.trim())
+    const f = q ? list.filter(a => fold(a.name + " " + a.place).includes(q)) : list
+    const cancelled = a => a.status === "Zrušená"
+    const upcoming = f.filter(a => a.date && (a.end || a.date) >= today && !cancelled(a)).sort((a, b) => a.date.localeCompare(b.date))
+    const undated = f.filter(a => !a.date && !cancelled(a))
+    const past = f.filter(a => !upcoming.includes(a) && !undated.includes(a)).sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+    return { upcoming, undated, past }
+  }
+  function akceRow(a) {
+    const m = st.meta[a.id] || {}, un = unreadAkce(a), act = a.id === st.aid
+    const sc = STATUS_CLS[a.status]
+    return `<a class="akce${act ? " active" : ""}${un ? " unread" : ""}" href="#/feed/${esc(a.id)}" data-aid="${esc(a.id)}" ${act ? 'aria-current="page"' : ""}>
+      <span class="akce-ic">${ic("calendar")}</span>
+      <span class="akce-t"><b>${esc(a.name)}</b><small>${esc(dateLine(a))}</small>${m.lastS ? `<small class="akce-last">${esc(fmtRel(m.lastAt))} · ${esc(m.lastS)}</small>` : `<small class="akce-last">Zatím bez příspěvků</small>`}</span>
+      <span class="akce-side">${sc && sc !== "plan" ? `<span class="chip ${sc}">${esc(a.status)}</span>` : ""}${m.posts ? `<span class="akce-n">${ic("comment")}${m.posts}</span>` : ""}${un ? '<span class="dot" aria-label="Nové příspěvky"></span>' : ""}</span></a>`
+  }
+  function ensureShell() {
+    const host = $("#feed"); if (!host || host.dataset.built) return
+    host.dataset.built = "1"
+    host.innerHTML = `<div class="feed-list" id="feed-list"><header class="feed-list-head"><h2>Feed</h2>
+        <div class="feed-search">${ic("search")}<input type="search" id="feed-q" placeholder="Hledat akci" aria-label="Hledat akci" autocomplete="off"></div></header>
+        <div class="feed-items" id="feed-items"></div></div>
+      <div class="feed-wall" id="feed-wall"><header class="room-head" id="feed-head"></header><div class="feed-scroll" id="feed-scroll"><div class="feed-col"><div id="feed-compose"></div><div id="feed-posts"></div></div></div></div>`
+    $("#feed-q").addEventListener("input", e => { st.q = e.target.value; renderList() })
+    host.addEventListener("input", onInput)
+    host.addEventListener("keydown", onKey)
+    host.addEventListener("paste", onPaste)
+    host.addEventListener("change", onChange)
+    host.addEventListener("submit", e => { e.preventDefault(); const k = e.target.dataset.ck; if (k) send(k) })
+  }
+  function renderList() {
+    const el = $("#feed-items"); if (!el) return
+    const all = akceList()
+    if (!st.ready) { el.innerHTML = `<div class="empty-side"><p>Načítám akce…</p></div>`; return }
+    if (!all.length) { el.innerHTML = `<div class="empty-side"><p>V databázi zatím nejsou žádné akce (zkoušky se sem nezobrazují).</p></div>`; return }
+    const g = sorted(all)
+    let html = ""
+    if (g.upcoming.length) html += `<div class="sec"><span>Nadcházející</span></div>` + g.upcoming.map(akceRow).join("")
+    if (g.undated.length) html += `<div class="sec"><span>Bez termínu</span></div>` + g.undated.map(akceRow).join("")
+    if (g.past.length) {
+      const open = st.showPast || !!st.q.trim() || g.past.some(a => a.id === st.aid)
+      html += `<button class="sec sec-btn" data-act="f-past" aria-expanded="${open}"><span>Proběhlé a zrušené (${g.past.length})</span>${ic(open ? "down" : "chevron")}</button>` + (open ? g.past.map(akceRow).join("") : "")
+    }
+    if (!html) html = `<div class="empty-side"><p>Nic neodpovídá hledání.</p></div>`
+    el.innerHTML = html
+  }
+
+  // ── Zeď akce ────────────────────────────────────────────────────
+  function render() {
+    ensureShell()
+    const host = $("#feed"); if (!host) return
+    host.dataset.v = st.aid ? "wall" : "list"
+    renderList(); renderHead()
+    const a = akceOf(st.aid)
+    const comp = $("#feed-compose")
+    if (!st.aid || !a) { comp.innerHTML = ""; comp.dataset.aid = ""; renderPosts(); return }
+    if (comp.dataset.aid !== st.aid) { comp.dataset.aid = st.aid; comp.innerHTML = h.canWrite() ? composerHtml("post") : `<div class="readonly">${ic("lock")}<span>Jako host můžete příspěvky jen číst.</span></div>`; renderTray("post"); autosizeAll(comp) }
+    renderPosts()
+  }
+  function renderHead() {
+    const el = $("#feed-head"); if (!el) return
+    const a = akceOf(st.aid)
+    const nIn = h.unreadInbox()
+    const btns = `<div class="head-btns"><button class="icon-btn d-only${S.panel === "inbox" ? " on" : ""}" data-act="panel" data-panel="inbox" aria-label="Oznámení" title="Oznámení">${ic("bell")}${nIn ? `<b class="tb-badge">${nIn > 99 ? "99+" : nIn}</b>` : ""}</button><button class="icon-btn d-only${S.panel === "members" ? " on" : ""}" data-act="panel" data-panel="members" aria-label="Členové" title="Členové">${ic("users")}</button></div>`
+    const back = `<button class="icon-btn back" data-act="f-back" aria-label="Zpět na seznam akcí">${ic("back")}</button>`
+    if (!a) { el.innerHTML = `${back}<div class="head-main"><div class="head-t"><h1>Feed</h1><p class="topic">Zeď každé akce: příspěvky, komentáře a reakce</p></div></div>${btns}`; return }
+    const sc = STATUS_CLS[a.status]
+    el.innerHTML = `${back}<div class="head-main"><div class="head-t"><h1>${ic("calendar")}${esc(a.name)}</h1><p class="topic">${esc(dateLine(a))}${a.status ? ` · <span class="chip ${sc || ""}">${esc(a.status)}</span>` : ""}</p></div></div>${btns}`
+  }
+
+  let postsQ = 0
+  function renderPosts() { cancelAnimationFrame(postsQ); postsQ = requestAnimationFrame(doRenderPosts) }
+  function doRenderPosts() {
+    const el = $("#feed-posts"); if (!el) return
+    if (!st.aid) { el.innerHTML = `<div class="empty"><div class="empty-ic">${ic("feed")}</div><h2>Vyberte akci</h2><p>Každá akce má svou zeď, kam se dají psát příspěvky a diskutovat pod nimi.</p></div>`; return }
+    const a = akceOf(st.aid)
+    if (!a) { el.innerHTML = st.ready ? `<div class="empty"><div class="empty-ic">${ic("calendar")}</div><h2>Akce nenalezena</h2><p>Tato akce už neexistuje, nebo je to zkouška (ty se ve Feedu nezobrazují).</p></div>` : ""; return }
+    if (!st.loaded) { el.innerHTML = `<div class="feed-load"><div class="spinner"></div></div>`; return }
+    const j = st.jump
+    if (j) { st.openCm.add(j.pid); const c = j.cid && st.comments[j.pid]?.[j.cid]; if (c?.parent) st.openRep.add(c.parent) }
+    const active = document.activeElement, ck = active?.dataset?.ck, pos = ck ? [active.selectionStart, active.selectionEnd] : null
+    const posts = [...st.posts.values()].sort((x, y) => y.id < x.id ? -1 : 1)
+    el.innerHTML = (posts.length ? posts.map(postHtml).join("") : `<div class="empty"><div class="empty-ic">${ic("feed")}</div><h2>Zeď je zatím prázdná</h2><p>${h.canWrite() ? "Napište první příspěvek: domluvte dopravu, sdílejte fotky nebo nápady k této akci." : "Zatím tu nikdo nic nenapsal."}</p></div>`) +
+      (st.hasMore ? `<div class="feed-more"><button class="btn" data-act="f-older">Starší příspěvky</button></div>` : "")
+    for (const k of Object.keys(st.comp)) { if (k !== "post") { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(k)}"]`); if (ta) { ta.value = st.comp[k].text || ""; autosize(ta) } renderTray(k) } }
+    if (ck) { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(ck)}"]`); if (ta) { ta.focus(); try { ta.setSelectionRange(pos[0], pos[1]) } catch {} } }
+    if (st.replying && !ck) el.querySelector(`textarea[data-ck="${CSS.escape(st.replying)}"]`)?.focus()
+    doJump()
+  }
+
+  const roleChip = uid => { const r = h.roleOf(uid); return r === "ADMIN" || r === "Owner" || r === "ART" ? `<span class="role-chip">${r === "ART" ? "Umělecký vedoucí" : "Správce"}</span>` : "" }
+  const mediaOf = m => M.attHtml(m.att) + M.gifHtml(m.gif)
+  const textOf = m => m.text ? `<div class="msg-text">${renderText(m.text, h.textCtx())}</div>` : ""
+  const imgsOf = m => imageUrls(m.text).map(u => `<a class="img-prev" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Obrázek z odkazu" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>`).join("")
+
+  // reakce: st.reactions[příspěvek][cíl][emoji][uid]
+  const reactOf = (pid, tid) => st.reactions[pid]?.[tid] || {}
+  const reactTotals = (pid, tid) => Object.entries(reactOf(pid, tid)).map(([e, u]) => [e, Object.keys(u || {})]).filter(([, u]) => u.length).sort((a, b) => b[1].length - a[1].length)
+  const iLike = (pid, tid) => !!reactOf(pid, tid)[LIKE]?.[S.uid]
+  function reactChips(pid, tid, small) {
+    const t = reactTotals(pid, tid); if (!t.length) return ""
+    return `<span class="reacts${small ? " small" : ""}">${t.map(([e, u]) => `<button class="react${u.includes(S.uid) ? " mine" : ""}" data-act="f-react" data-pid="${esc(pid)}" data-tid="${esc(tid)}" data-e="${esc(e)}" aria-pressed="${u.includes(S.uid)}" aria-label="Reakce ${esc(e)}: ${u.length}" title="${esc(u.map(h.firstName).join(", "))}"><span>${esc(e)}</span><b>${u.length}</b></button>`).join("")}</span>`
+  }
+  function actionBtns(pid, tid, kind) {
+    if (!h.canWrite()) return ""
+    return `<button class="fa-btn${iLike(pid, tid) ? " on" : ""}" data-act="f-react" data-pid="${esc(pid)}" data-tid="${esc(tid)}" data-e="${LIKE}" aria-pressed="${iLike(pid, tid)}">${ic("thumb")}<span>Líbí se mi</span></button>` +
+      `<button class="fa-btn icon" data-act="f-react-pick" data-pid="${esc(pid)}" data-tid="${esc(tid)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>`
+  }
+
+  const commentsOf = pid => Object.entries(st.comments[pid] || {}).map(([id, c]) => ({ id, ...c })).sort((a, b) => a.id < b.id ? -1 : 1)
+  function postHtml(p) {
+    const cms = commentsOf(p.id), top = cms.filter(c => !c.parent), n = cms.length
+    const shown = st.openCm.has(p.id) || top.length <= 2 ? top : top.slice(-2)
+    const hidden = top.length - shown.length
+    const imgs = imgsOf(p)
+    return `<article class="fpost" id="fp-${esc(p.id)}" data-pid="${esc(p.id)}" aria-label="Příspěvek od ${esc(h.nameOf(p.uid))}">
+      <header class="fp-head"><button class="plain" data-act="profile" data-uid="${esc(p.uid)}" aria-label="Profil: ${esc(h.nameOf(p.uid))}">${h.avatar(p.uid)}</button>
+        <div class="fp-who"><button class="msg-name plain" data-act="profile" data-uid="${esc(p.uid)}">${esc(h.nameOf(p.uid))}</button>${roleChip(p.uid)}<small><time datetime="${p.ts ? new Date(p.ts).toISOString() : ""}">${esc(fmtRel(p.ts))}</time>${p.edited ? ' · <span class="edited">upraveno</span>' : ""}</small></div>
+        <button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button></header>
+      <div class="fp-body">${textOf(p)}${mediaOf(p)}${imgs}</div>
+      ${reactTotals(p.id, p.id).length || n ? `<div class="fp-stats">${reactChips(p.id, p.id)}${n ? `<button class="fp-count" data-act="f-expand" data-pid="${esc(p.id)}">${n} ${plural(n, "komentář", "komentáře", "komentářů")}</button>` : ""}</div>` : ""}
+      ${h.canWrite() ? `<div class="fp-actions">${actionBtns(p.id, p.id)}<button class="fa-btn" data-act="f-comment" data-pid="${esc(p.id)}">${ic("comment")}<span>Komentovat</span></button></div>` : ""}
+      <div class="fp-comments">
+        ${hidden > 0 ? `<button class="fc-more" data-act="f-expand" data-pid="${esc(p.id)}">Zobrazit starší komentáře (${hidden})</button>` : ""}
+        ${shown.map(c => commentHtml(p, c, cms)).join("")}
+        ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Napsat komentář…")}</div>` : ""}
+      </div></article>`
+  }
+  function commentHtml(p, c, all, isReply) {
+    const replies = isReply ? [] : all.filter(r => r.parent === c.id)
+    const rkey = `c:${p.id}:${c.id}`
+    const open = st.openRep.has(c.id) || st.replying === rkey
+    const rt = reactTotals(p.id, c.id)
+    return `<div class="fc${isReply ? " reply" : ""}" id="fc-${esc(c.id)}" data-cid="${esc(c.id)}" data-pid="${esc(p.id)}">
+      <button class="plain fc-av" data-act="profile" data-uid="${esc(c.uid)}" aria-label="Profil: ${esc(h.nameOf(c.uid))}">${h.avatar(c.uid, "sm")}</button>
+      <div class="fc-main">
+        <div class="fc-bubble"><button class="msg-name plain" data-act="profile" data-uid="${esc(c.uid)}">${esc(h.nameOf(c.uid))}</button>${roleChip(c.uid)}${textOf(c)}${mediaOf(c)}${imgsOf(c)}${rt.length ? reactChips(p.id, c.id, true) : ""}</div>
+        <div class="fc-meta">${h.canWrite() ? `<button class="fc-link${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}">Líbí se mi</button><button class="fc-link" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce">Reagovat</button><button class="fc-link" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(isReply ? c.parent : c.id)}" data-ru="${esc(c.uid)}">Odpovědět</button>` : ""}
+          <time>${esc(fmtRel(c.ts))}</time>${c.edited ? '<span class="edited">upraveno</span>' : ""}<button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
+        ${replies.length && !open ? `<button class="fc-more" data-act="f-replies" data-cid="${esc(c.id)}">${ic("reply")} ${replies.length} ${plural(replies.length, "odpověď", "odpovědi", "odpovědí")}</button>` : ""}
+        ${open ? `<div class="fc-replies">${replies.map(r => commentHtml(p, r, all, true)).join("")}</div>` : ""}
+        ${!isReply && st.replying === rkey ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Napsat odpověď…")}</div>` : ""}
+      </div></div>`
+  }
+
+  // ── Psaní: příspěvek, komentář, odpověď ─────────────────────────
+  const comp = k => st.comp[k] || (st.comp[k] = { text: "", files: [], gif: null, busy: false })
+  const isPost = k => k === "post"
+  function composerHtml(k, ph) {
+    const c = isPost(k) ? "feed-comp" : "fcomp"
+    return `<form class="${c}" data-ck="${esc(k)}" autocomplete="off" novalidate>
+      <div class="ac hidden" data-ac="${esc(k)}" role="listbox" aria-label="Návrhy"></div>
+      ${isPost(k) ? `<div class="fcomp-top">${h.avatar(S.uid)}<span>Co je nového${st.aid && akceOf(st.aid) ? " u akce " + esc(akceOf(st.aid).name) : ""}?</span></div>` : ""}
+      <div class="tray hidden" data-tray="${esc(k)}" aria-live="polite"></div>
+      <div class="comp">
+        <button type="button" class="icon-btn" data-act="f-at" data-ck="${esc(k)}" aria-label="Zmínit člena" title="Zmínit (@)">${ic("at")}</button>
+        <button type="button" class="icon-btn" data-act="f-attach" data-ck="${esc(k)}" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button>
+        <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Napište příspěvek…")}" aria-label="${isPost(k) ? "Nový příspěvek" : "Komentář"}" enterkeyhint="${isPost(k) ? "enter" : "send"}"></textarea>
+        <button type="button" class="icon-btn" data-act="f-gif" data-ck="${esc(k)}" aria-label="Vložit GIF" title="GIF">${ic("sticker")}</button>
+        <button type="submit" class="icon-btn send" aria-label="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}" title="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}">${ic("send")}</button>
+      </div></form>`
+  }
+  const autosize = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px" }
+  const autosizeAll = root => $$("textarea", root).forEach(autosize)
+  const formOf = k => $(`form[data-ck="${CSS.escape(k)}"]`)
+  const taOf = k => $(`textarea[data-ck="${CSS.escape(k)}"]`)
+
+  function onInput(e) {
+    const ta = e.target; if (!ta.matches?.("textarea[data-ck]")) return
+    const k = ta.dataset.ck; comp(k).text = ta.value; autosize(ta)
+    const upto = ta.value.slice(0, ta.selectionStart), m = upto.match(/(^|\s)@([^\s@#]{0,30})$/)
+    if (!m) return closeAc(k)
+    const q = fold(m[2])
+    ac = { k, range: [ta.selectionStart - m[2].length - 1, ta.selectionStart], idx: 0, items: Object.keys(S.users).filter(u => u !== S.uid && h.memberOfUid(u) && fold(h.nameOf(u)).includes(q)).slice(0, 6).map(u => ({ label: "@" + h.nameOf(u), token: `<@${u}>`, uid: u, sub: h.memberOfUid(u).voice || "" })) }
+    renderAc()
+  }
+  let ac = { k: null, items: [], idx: 0, range: null }
+  function renderAc() {
+    const el = $(`[data-ac="${CSS.escape(ac.k || "")}"]`); if (!el) return
+    if (!ac.items.length) return closeAc(ac.k)
+    el.classList.remove("hidden")
+    el.innerHTML = ac.items.map((it, i) => `<button type="button" role="option" class="ac-item${i === ac.idx ? " on" : ""}" data-act="f-ac" data-i="${i}" aria-selected="${i === ac.idx}">${h.avatar(it.uid, "sm")}<span><b>${esc(it.label)}</b><small>${esc(it.sub)}</small></span></button>`).join("")
+  }
+  function closeAc(k) { ac = { k: null, items: [], idx: 0, range: null }; $$("[data-ac]").forEach(el => el.classList.add("hidden")) }
+  function pickAc(i) {
+    const it = ac.items[i], ta = ac.k && taOf(ac.k); if (!it || !ta || !ac.range) return
+    st.labels.set(it.label, it.token)
+    ta.value = ta.value.slice(0, ac.range[0]) + it.label + " " + ta.value.slice(ac.range[1])
+    comp(ac.k).text = ta.value
+    const pos = ac.range[0] + it.label.length + 1
+    ta.setSelectionRange(pos, pos); ta.focus(); closeAc(); autosize(ta)
+  }
+  function onKey(e) {
+    const ta = e.target; if (!ta.matches?.("textarea[data-ck]")) return
+    if (ac.items.length && ac.k === ta.dataset.ck) {
+      if (e.key === "ArrowDown") { e.preventDefault(); ac.idx = (ac.idx + 1) % ac.items.length; return renderAc() }
+      if (e.key === "ArrowUp") { e.preventDefault(); ac.idx = (ac.idx - 1 + ac.items.length) % ac.items.length; return renderAc() }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return pickAc(ac.idx) }
+      if (e.key === "Escape") { e.preventDefault(); return closeAc() }
+    }
+    if (e.key === "Escape" && st.replying === ta.dataset.ck) { st.replying = null; renderPosts() }
+    if (e.key === "Enter" && !e.shiftKey && !h.isTouch() && !isPost(ta.dataset.ck)) { e.preventDefault(); send(ta.dataset.ck) }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && isPost(ta.dataset.ck)) { e.preventDefault(); send(ta.dataset.ck) }
+  }
+  function onPaste(e) {
+    const ta = e.target; if (!ta.matches?.("textarea[data-ck]")) return
+    const fs = [...(e.clipboardData?.files || [])]
+    if (fs.length) { e.preventDefault(); addFiles(ta.dataset.ck, fs) }
+  }
+  function onChange(e) { const fin = e.target; if (fin.matches?.("input[data-feed-file]")) { addFiles(fin.dataset.ck, [...fin.files]); fin.value = "" } }
+
+  // přílohy
+  function addFiles(k, files) {
+    if (!h.canWrite() || !files.length) return
+    const c = comp(k), max = isPost(k) ? M.MAX_ATT : 1
+    for (const f of files) {
+      if (c.files.length >= max) { h.toast(max === 1 ? "K jednomu komentáři lze přiložit jeden soubor." : `Najednou lze přiložit nejvýše ${max} souborů.`); break }
+      const item = { key: Math.random().toString(36).slice(2), name: f.name || "soubor", size: f.size, status: "up", previewUrl: /^image\//.test(f.type) ? URL.createObjectURL(f) : "" }
+      c.files.push(item); uploadItem(k, item, f)
+    }
+    renderTray(k)
+  }
+  async function uploadItem(k, item, f) {
+    const aid = st.aid
+    try {
+      const p = await M.prepareFile(f)
+      item.name = p.name; item.size = p.blob.size
+      if (p.blob.size > M.MAX_FILE) throw new Error(`Soubor je větší než ${M.MAX_FILE / 1048576} MB.`)
+      const r = await M.upload(S.user, p.blob, { kind: "feed", aid, name: p.name })
+      item.file = { u: r.url, n: r.name, m: r.mime || "", s: r.size, w: p.w, h: p.h }
+      item.status = "ok"
+    } catch (e) { console.warn(e); item.status = "err"; item.err = e.message || "Nahrání se nezdařilo" }
+    if ((st.comp[k]?.files || []).includes(item)) renderTray(k)
+  }
+  function renderTray(k) {
+    const el = $(`[data-tray="${CSS.escape(k)}"]`); if (!el) return
+    const c = st.comp[k] || { files: [], gif: null }
+    el.classList.toggle("hidden", !c.files.length && !c.gif)
+    el.innerHTML = c.files.map(i => `<div class="tray-item ${i.status}">${i.previewUrl ? `<img src="${esc(i.previewUrl)}" alt="">` : `<span class="tray-ic">${ic("file")}</span>`}
+      <span class="tray-name"><b>${esc(i.name)}</b><small>${i.status === "up" ? "Nahrávám…" : i.status === "err" ? esc(i.err) : esc(M.fmtSize(i.size))}</small></span>
+      <button type="button" class="icon-btn sm" data-act="f-tray-del" data-ck="${esc(k)}" data-k="${esc(i.key)}" aria-label="Odebrat ${esc(i.name)}">${ic("close")}</button></div>`).join("") +
+      (c.gif ? `<div class="tray-item ok"><img src="${esc(c.gif.p || c.gif.u)}" alt="GIF" referrerpolicy="no-referrer"><span class="tray-name"><b>GIF</b><small>${esc(c.gif.t || "Giphy")}</small></span><button type="button" class="icon-btn sm" data-act="f-tray-del" data-ck="${esc(k)}" data-k="gif" aria-label="Odebrat GIF">${ic("close")}</button></div>` : "")
+  }
+  function pickFiles(k) {
+    let fin = $("#feed-file"); if (!fin) { fin = document.createElement("input"); fin.type = "file"; fin.id = "feed-file"; fin.hidden = true; fin.setAttribute("data-feed-file", ""); $("#feed").appendChild(fin) }
+    fin.multiple = isPost(k); fin.dataset.ck = k; fin.click()
+  }
+
+  // GIF z Giphy (vyhledávání přes funkci chatGifs)
+  function gifDialog(k) {
+    if (!h.canWrite()) return
+    let q = "", gifs = [], busy = false
+    const el = h.openModal({ title: "GIF", kind: "sheet-menu mp-sheet", body: `<div class="mp"><input type="search" class="mp-q" placeholder="Hledat GIF" aria-label="Hledat GIF" autocomplete="off"><div class="mp-body"><div class="mp-grid g"></div><p class="mp-hint"></p><p class="mp-credit">Powered by GIPHY</p></div></div>` })
+    const grid = $(".mp-grid", el), hint = $(".mp-hint", el), input = $("input", el)
+    const load = async () => {
+      if (busy) return; busy = true
+      hint.textContent = "Načítám…"; grid.innerHTML = ""
+      try {
+        gifs = await M.searchGifs(S.user, q, 0)
+        grid.innerHTML = gifs.map((g, i) => `<button type="button" class="mp-gif" data-i="${i}" aria-label="${esc(g.t || "GIF")}"><img src="${esc(g.p)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("")
+        hint.textContent = gifs.length ? "" : "Nic nenalezeno."
+      } catch (e) { hint.textContent = e.status === 503 ? "GIFy zatím nejsou zapnuté. Správce musí doplnit klíč Giphy." : (e.message || "GIFy se nepodařilo načíst.") }
+      busy = false
+    }
+    let t; input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { q = input.value.trim(); load() }, 350) })
+    el.addEventListener("click", e => {
+      const b = e.target.closest(".mp-gif"); if (!b) return
+      const g = gifs[+b.dataset.i]; if (!g) return
+      comp(k).gif = { u: g.u, p: g.p, w: g.w, h: g.h, t: g.t || "" }
+      h.closeModal(el); renderTray(k); taOf(k)?.focus()
+    })
+    load()
+  }
+
+  const tokenize = text => { let out = text; for (const [label, token] of [...st.labels.entries()].sort((a, b) => b[0].length - a[0].length)) if (out.includes(label)) out = out.split(label).join(token); return out }
+  const detokenize = text => String(text || "").replace(/<@([\w-]{6,64})>/g, (m, u) => { const l = "@" + h.nameOf(u); st.labels.set(l, m); return l }).replace(/<@&(\w+)>/g, (m, k) => { const l = "@" + k; st.labels.set(l, m); return l })
+  const parseMentions = text => { const o = {}; for (const m of text.matchAll(/<@([\w-]{6,64})>/g)) o[m[1]] = true; return o }
+  const compactAtt = a => Object.fromEntries(Object.entries({ u: a.u, n: a.n, m: a.m || "", s: a.s, w: a.w || null, h: a.h || null }).filter(([, v]) => v !== null))
+
+  async function send(k) {
+    const c = comp(k), a = akceOf(st.aid)
+    if (!a || c.busy || !h.canWrite()) return
+    if (c.files.some(i => i.status === "up")) return h.toast("Počkejte, soubory se ještě nahrávají.")
+    const att = c.files.filter(i => i.status === "ok").map(i => i.file)
+    if (c.files.some(i => i.status === "err") && !att.length && !c.text.trim() && !c.gif) return h.toast("Nahrání se nezdařilo. Odstraňte soubor a zkuste to znovu.")
+    const text = tokenize(c.text).trim()
+    if (!text && !att.length && !c.gif) return
+    if (text.length > MAX_TEXT) return h.toast(`Text je příliš dlouhý (nejvýše ${MAX_TEXT} znaků).`)
+    const [, pidK, parent] = k.split(":")
+    const aid = st.aid, upd = {}
+    const item = { uid: S.uid, text, ts: F.serverTimestamp() }
+    const mentions = parseMentions(text)
+    if (Object.keys(mentions).length) item.mentions = mentions
+    if (att.length) item.att = att.map(compactAtt)
+    if (c.gif) item.gif = c.gif
+    const label = text ? "" : M.mediaLabel(item)
+    let pid, cid
+    if (isPost(k)) {
+      pid = F.push(R(`feed/posts/${aid}`)).key
+      upd[`feed/posts/${aid}/${pid}`] = item
+      upd[`feed/meta/${aid}/posts`] = F.increment(1)
+    } else {
+      pid = pidK; cid = F.push(R(`feed/comments/${aid}/${pid}`)).key
+      if (parent) { item.parent = parent; const ru = st.replying === k ? comp(k).ru : null; if (ru) item.ru = ru }
+      upd[`feed/comments/${aid}/${pid}/${cid}`] = item
+    }
+    const summary = clip(h.snippet(text || label, 90), 90)
+    upd[`feed/meta/${aid}/lastAt`] = F.serverTimestamp()
+    upd[`feed/meta/${aid}/lastBy`] = S.uid
+    upd[`feed/meta/${aid}/lastS`] = isPost(k) ? summary : clip(`${h.firstName(S.uid)}: ${summary}`, 120)
+    upd[`feed/reads/${S.uid}/${aid}`] = F.serverTimestamp()
+    // oznámení: zmínění, autor komentáře, na který odpovídám, autor příspěvku
+    const rec = new Map(), add = (uid, kind) => { if (uid && uid !== S.uid && h.memberOfUid(uid) && !rec.has(uid)) rec.set(uid, kind) }
+    for (const u of Object.keys(mentions)) add(u, "mention")
+    if (!isPost(k)) { if (parent) add(st.comments[pid]?.[parent]?.uid, "reply"); add(item.ru, "reply"); add(st.posts.get(pid)?.uid, "comment") }
+    for (const [uid, kind] of rec) {
+      const nk = F.push(R("inbox/" + uid)).key
+      upd[`inbox/${uid}/${nk}`] = { kind, from: S.uid, rid: "feed", aid, pid, ...(cid ? { mid: cid } : {}), ts: F.serverTimestamp(), s: clip(h.snippet(text, 120) || label, 120), rn: clip(a.name, 60), read: false }
+    }
+    c.busy = true
+    try {
+      await F.update(R(""), upd)
+      ;(c.files || []).forEach(i => i.previewUrl && URL.revokeObjectURL(i.previewUrl))
+      delete st.comp[k]; st.labels.clear()
+      if (st.replying === k) st.replying = null
+      const ta = taOf(k); if (ta) { ta.value = ""; autosize(ta) }
+      renderTray(k); renderPosts()
+      if (!isPost(k)) { st.openCm.add(pid); if (parent) st.openRep.add(parent); renderPosts() }
+    } catch (e) { c.busy = false; h.fail(e, isPost(k) ? "Příspěvek se nepodařilo odeslat" : "Komentář se nepodařilo odeslat"); return }
+    c.busy = false
+  }
+
+  // ── Reakce, úpravy, mazání ──────────────────────────────────────
+  async function react(pid, tid, emoji) {
+    if (!h.canWrite()) return
+    const mine = !!reactOf(pid, tid)[emoji]?.[S.uid]
+    try { await F.set(R(`feed/reactions/${st.aid}/${pid}/${tid}/${emoji}/${S.uid}`), mine ? null : true) } catch (e) { h.fail(e, "Reakci se nepodařilo uložit") }
+  }
+  const findItem = (pid, cid) => cid ? st.comments[pid]?.[cid] && { id: cid, ...st.comments[pid][cid] } : st.posts.get(pid)
+  function menu(anchor, pid, cid) {
+    const it = findItem(pid, cid); if (!it) return
+    const mine = it.uid === S.uid
+    h.openMenu(anchor, [
+      mine && h.canWrite() && { id: "edit", icon: "edit", label: "Upravit", run: () => editDialog(pid, cid) },
+      !cid && { id: "link", icon: "link", label: "Kopírovat odkaz na příspěvek", run: async () => h.toast(await h.copyText(`${h.ownBase}#/feed/${st.aid}/${pid}`) ? "Odkaz zkopírován" : "Kopírování se nepovedlo") },
+      it.text && { id: "copy", icon: "copy", label: "Kopírovat text", run: async () => h.toast(await h.copyText(h.snippet(it.text, 4000)) ? "Text zkopírován" : "Kopírování se nepovedlo") },
+      (mine || h.isMod() || (cid && st.posts.get(pid)?.uid === S.uid)) && h.canWrite() && { sep: true },
+      (mine || h.isMod()) && h.canWrite() && { id: "del", icon: "trash", label: "Smazat", danger: true, run: () => remove(pid, cid) }
+    ].map(x => x || null), { title: cid ? "Komentář" : "Příspěvek" })
+  }
+  function editDialog(pid, cid) {
+    const it = findItem(pid, cid); if (!it) return
+    st.labels.clear()
+    const el = h.openModal({ title: cid ? "Upravit komentář" : "Upravit příspěvek", body: `<textarea class="f-edit" id="f-edit" rows="5" maxlength="${MAX_TEXT + 200}" aria-label="Text">${esc(detokenize(it.text))}</textarea>`, actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="f-edit-ok">Uložit</button>` })
+    $("#f-edit-ok", el).addEventListener("click", async () => {
+      const text = tokenize($("#f-edit", el).value).trim()
+      if (!text && !(it.att || it.gif)) return h.toast("Text nesmí být prázdný. Chcete-li ho odstranit, použijte Smazat.")
+      if (text === it.text) return h.closeModal(el)
+      const path = cid ? `feed/comments/${st.aid}/${pid}/${cid}` : `feed/posts/${st.aid}/${pid}`
+      const ms = parseMentions(text)
+      try { await F.update(R(path), { text, edited: F.serverTimestamp(), mentions: Object.keys(ms).length ? ms : null }); h.closeModal(el) } catch (e) { h.fail(e, "Úprava se nepodařila") }
+    })
+  }
+  async function remove(pid, cid) {
+    const it = findItem(pid, cid); if (!it) return
+    const replies = cid ? commentsOf(pid).filter(c => c.parent === cid) : []
+    const what = cid ? "komentář" : "příspěvek"
+    const extra = cid ? (replies.length ? ` Zmizí i ${replies.length} ${plural(replies.length, "odpověď", "odpovědi", "odpovědí")} pod ním.` : "") : (commentsOf(pid).length ? " Zmizí i všechny komentáře pod ním." : "")
+    if (!await h.confirmDialog(`Smazat ${what}?`, `Vrátit to nejde.${extra}`, "Smazat", true)) return
+    const aid = st.aid, upd = {}
+    if (cid) {
+      for (const x of [cid, ...replies.map(r => r.id)]) { upd[`feed/comments/${aid}/${pid}/${x}`] = null; upd[`feed/reactions/${aid}/${pid}/${x}`] = null }
+    } else {
+      upd[`feed/posts/${aid}/${pid}`] = null; upd[`feed/comments/${aid}/${pid}`] = null; upd[`feed/reactions/${aid}/${pid}`] = null
+      if ((st.meta[aid]?.posts || 0) > 0) upd[`feed/meta/${aid}/posts`] = F.increment(-1)
+    }
+    try { await F.update(R(""), upd) } catch (e) { h.fail(e, `Smazání se nepodařilo`) }
+  }
+
+  // přeskok na příspěvek nebo komentář (z oznámení nebo odkazu); čeká se, až se data načtou a vykreslí
+  function doJump() {
+    const j = st.jump; if (!j) return
+    const el = $("#" + (j.cid ? "fc-" : "fp-") + CSS.escape(j.cid || j.pid)); if (!el) return
+    st.jump = null
+    el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2200)
+  }
+
+  const actions = {
+    "f-past": () => { st.showPast = !st.showPast; renderList() },
+    "f-back": () => { h.setHash("#/feed") },
+    "f-older": () => loadOlder(),
+    "f-react": el => react(el.dataset.pid, el.dataset.tid, el.dataset.e),
+    "f-react-pick": el => h.openEmojiPicker(el, null, e => react(el.dataset.pid, el.dataset.tid, e)),
+    "f-menu": el => menu(el, el.dataset.pid, el.dataset.cid),
+    "f-expand": el => { st.openCm.add(el.dataset.pid); renderPosts() },
+    "f-replies": el => { st.openRep.add(el.dataset.cid); renderPosts() },
+    "f-comment": el => { $(`textarea[data-ck="${CSS.escape("c:" + el.dataset.pid)}"]`)?.focus() },
+    "f-reply": el => {
+      const { pid, cid, ru } = el.dataset, k = `c:${pid}:${cid}`
+      st.replying = k; st.openRep.add(cid); st.openCm.add(pid)
+      const c = comp(k); c.ru = ru
+      if (!c.text && ru !== S.uid) { const l = "@" + h.nameOf(ru); st.labels.set(l, `<@${ru}>`); c.text = l + " " }
+      renderPosts()
+    },
+    "f-at": el => { const ta = taOf(el.dataset.ck); if (!ta) return; ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@"; comp(el.dataset.ck).text = ta.value; ta.focus(); ta.dispatchEvent(new Event("input", { bubbles: true })) },
+    "f-attach": el => pickFiles(el.dataset.ck),
+    "f-gif": el => gifDialog(el.dataset.ck),
+    "f-ac": el => pickAc(+el.dataset.i),
+    "f-tray-del": el => {
+      const k = el.dataset.ck, c = st.comp[k]; if (!c) return
+      if (el.dataset.k === "gif") c.gif = null
+      else { const i = c.files.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = c.files.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl) } }
+      renderTray(k)
+    }
+  }
+
+  return {
+    listen, open, close, render, actions, markRead, unreadCount,
+    get active() { return st.active }, get aid() { return st.aid }, state: st,
+    akceName: aid => akceOf(aid)?.name || ""
+  }
+}

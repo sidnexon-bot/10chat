@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 1.3.0 (1. 12. 2026)
+Feed: nová záložka (v postranním panelu i ve spodní liště telefonu) se zdí ke každé akci z databáze, kromě zkoušek a šablon opakovaných akcí (stejná logika jako výpis projektů v 10space). Seznam akcí je rozdělený na nadcházející, bez termínu a proběhlé či zrušené, jde v něm hledat a nepřečtené akce jsou označené. Na zdi akce se píší příspěvky (text, zmínky `@člen`, až 6 příloh, GIF); pod každým je diskuse jako na Facebooku: komentáře, odpovědi na komentáře, reakce (Líbí se mi i další emoji) na příspěvky i komentáře, úprava a mazání vlastních (správce maže cizí). Zmínka, odpověď na komentář a komentář pod vaším příspěvkem přijdou do oznámení (i jako push) a odkaz z oznámení otevře přímo příslušný komentář; odkaz na příspěvek jde zkopírovat (`#/feed/akce/příspěvek`). Nové: `feed.js`, pravidla `/chat/feed/*`, příloha přes `chatUpload?kind=feed&aid=…`, úklid souborů po smazání příspěvku nebo komentáře (`chatCleanupFeedPost`, `chatCleanupFeedComment`), push pro komentáře.
+Oprava: smazání zprávy v kanálu se v databázi odmítlo (aplikace v jedné dávce maže i reakce a připnutí zprávy a pravidla to nepovolovala, uživatel viděl „Zprávu se nepodařilo smazat“). Pravidla teď dovolí autorovi zprávy nebo správci smazat reakce a připnutí společně se zprávou.
+Vyžaduje nasazení pravidel a funkcí před nahráním klienta.
+
 ## 1.2.0 (30. 11. 2026)
 Přílohy, GIFy a samolepky. Do zprávy jde přiložit až 6 souborů (obrázky, PDF, dokumenty Office, text, zvuk, video, ZIP; do 8 MB), a to tlačítkem sponky, přetažením do okna nebo vložením (Ctrl/⌘+V). Velké fotky se před nahráním zmenší. Obrázky se zobrazí v bublině a otevřou se v náhledu, zvuk a video mají přehrávač, ostatní soubory jsou karta ke stažení. Tlačítko vedle odeslání otevře výběr: samolepky (vestavěné velké emoji a sdílená knihovna vlastních obrázků, které přidá kdokoli z členů) a GIFy z Giphy. Samolepka a GIF se posílají jednou zprávou; samolepka je bez bubliny. Citace, poslední zpráva v kanálu a oznámení u zpráv bez textu ukazují popis (Obrázek, GIF, Samolepka). Nové: `media.js`, funkce `chatUpload`, `chatGifs` a úklid souborů po smazání zprávy (`functions/chatFiles.js`), pravidla `att`, `gif`, `st` a `/chat/stickers`. Vyžaduje nasazení pravidel a funkcí před nahráním klienta.
 

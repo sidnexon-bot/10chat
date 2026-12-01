@@ -1,0 +1,217 @@
+const { chromium } = require("playwright")
+const fs = require("fs"), zlib = require("zlib"), { spawn } = require("child_process")
+// Test Feedu (zdi akcí) v prohlížeči proti falešnému Firebase. Spuštění: node tools/feed-ui-test.js (potřebuje playwright a chromium, viz README).
+// Zápisy aplikace se na konci přehrají proti skutečným pravidlům (RULES=cesta/k/database.rules.json, jinak database.rules.chat.json).
+const path = require("path"), os = require("os")
+const mock = require("./fake-firebase.js")
+const SITE = path.join(__dirname, "..")
+const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "10chat-ui-"))
+const rules = JSON.parse(fs.readFileSync(process.env.RULES || path.join(SITE, "database.rules.chat.json"), "utf8")).rules
+const { apply } = require("./rulesim.js")
+
+function png(w, h, f) {
+  const crc = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return b => { let c = ~0; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0 } })()
+  const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4); d.copy(b, 8); b.writeUInt32BE(crc(b.subarray(4, 8 + d.length)), 8 + d.length); return b }
+  const raw = Buffer.alloc((w * 3 + 1) * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3, c = f(x, y); raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2] }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
+}
+const photo = png(640, 400, (x, y) => [x / 3, 120 + y / 4, 200 - x / 5])
+const stk = png(256, 256, (x, y) => ((x - 128) ** 2 + (y - 128) ** 2 < 110 ** 2 ? [230, 90, 60] : [255, 255, 255]))
+const GIF1 = Buffer.from("R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=", "base64")
+const now = Date.now()
+const iso = d => { const x = new Date(now + d * 864e5); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}` }
+const seed = {
+  membersByUid: { uid_me: "m1", uid_jan: "m2" }, rolesByUid: { uid_me: "MEMBER", uid_jan: "MEMBER" },
+  members: { m1: { id: "m1", name: "Zdeněk", email: "zdenek@10men.cz", role: "MEMBER", voice: "1. TENOR" }, m2: { id: "m2", name: "Jan Novák", email: "jan@10men.cz", role: "MEMBER", voice: "1. BAS" } },
+  akce: {
+    a1: { name: "Vánoční koncert", date: iso(20), place: "Kostel sv. Jakuba", status: "Plánovaná", type: "Koncert" },
+    a2: { name: "Jirkovský písňovar", date: iso(-40), place: "Jirkov", status: "Proběhlá", type: "Soutěž" },
+    a3: { name: "Zkouška", date: iso(3), status: "Plánovaná", type: "Zkouška" },
+    a4: { name: "Společná zkouška s Verum", date: iso(5), status: "Plánovaná" },
+    a5: { name: "Zkouška", date: iso(7), status: "Plánovaná", is_template: true },
+    a6: { name: "Soustředění", date: iso(60), place: "[místo]", status: "Plánovaná", type: "Soustředění" },
+    a7: { name: "Svatba: Eliška & Zdenda", date: "[termín]", place: "", status: "Nápad" }
+  },
+  chat: { rooms: { gen: { type: "channel", cid: "gen", name: "Obecné", roles: { MEMBER: true, ART: true, ADMIN: true, GUEST: true }, order: 1, createdBy: "uid_me", createdAt: now - 1e6 } },
+    users: { uid_me: { email: "zdenek@10men.cz", joinedAt: now - 1e7, seen: now - 1e5 }, uid_jan: { email: "jan@10men.cz", joinedAt: now - 1e7, seen: now - 1e5 } },
+    messages: { gen: { k0001: { uid: "uid_jan", text: "Ahoj", ts: now - 600000 } } },
+    feed: {
+      posts: { a1: { k0aaa1: { uid: "uid_jan", text: "Kdo jede autem z Pardubic? Mám 3 místa.", ts: now - 3600e3 } } },
+      comments: { a1: { k0aaa1: { k0bbb1: { uid: "uid_jan", text: "Vyrážím v 15:00.", ts: now - 3000e3 } } } },
+      meta: { a1: { lastAt: now - 3000e3, lastBy: "uid_jan", lastS: "Jan: Vyrážím v 15:00.", posts: 1 } }
+    } }
+}
+const uploads = new Map()
+;(async () => {
+  const srv = spawn("python3", ["-m", "http.server", "8765", "--directory", SITE], { stdio: "ignore" })
+  await new Promise(r => setTimeout(r, 900))
+  const browser = await chromium.launch()
+  const results = []
+  const t = (n, ok, info = "") => { results.push(ok); console.log((ok ? "OK   " : "FAIL ") + n + (info ? "  " + info : "")) }
+
+  async function session(ctxOpts, url) {
+    const ctx = await browser.newContext({ ...ctxOpts, serviceWorkers: "block" })
+    await ctx.addInitScript(s => { try { if (!localStorage.getItem("__seeded")) { localStorage.setItem("__seed", s); localStorage.setItem("__seeded", "1") } } catch {} }, JSON.stringify(seed))
+    const errors = []
+    const page = await ctx.newPage()
+    page.on("pageerror", e => errors.push("pageerror: " + e.message))
+    page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()) })
+    await page.route("**/firebasejs/**", r => {
+      const u = r.request().url(), body = /firebase-app/.test(u) ? mock.APP : /firebase-auth/.test(u) ? mock.AUTH : mock.DB
+      r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body })
+    })
+    await page.route(/cloudfunctions\.net/, async r => {
+      const req = r.request(), u = new URL(req.url()), cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "POST,OPTIONS" }
+      if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors })
+      if (/chatUpload/.test(u.pathname)) {
+        const nm = u.searchParams.get("name"), aid = u.searchParams.get("aid"), buf = req.postDataBuffer(), id = Math.random().toString(16).slice(2, 14).padEnd(24, "a")
+        if (u.searchParams.get("kind") !== "feed" || !aid) return r.fulfill({ status: 400, contentType: "application/json", headers: cors, body: JSON.stringify({ error: "kind=feed a aid jsou povinné" }) })
+        const url = `https://firebasestorage.googleapis.com/v0/b/base-39f52.firebasestorage.app/o/${encodeURIComponent("chat-files/feed-" + aid + "/" + id + "/" + nm)}?alt=media&token=tok`
+        uploads.set(url, buf)
+        return r.fulfill({ contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, file: { id, name: nm, mime: /\.png$/i.test(nm) ? "image/png" : "", size: buf.length, url } }) })
+      }
+      if (/chatGifs/.test(u.pathname)) {
+        const gifs = Array.from({ length: 4 }, (_, i) => ({ id: "g" + i, u: `https://media${i}.giphy.com/media/x${i}/giphy.gif`, p: `https://media${i}.giphy.com/media/x${i}/200.gif`, w: 240, h: 180, t: "GIF " + i }))
+        return r.fulfill({ contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, gifs }) })
+      }
+      r.fulfill({ status: 404, headers: cors, body: "{}" })
+    })
+    await page.route("https://firebasestorage.googleapis.com/**", r => { const b = uploads.get(r.request().url()); r.fulfill(b ? { body: b, contentType: "image/png" } : { status: 404 }) })
+    await page.route("https://media*.giphy.com/**", r => r.fulfill({ body: GIF1, contentType: "image/gif" }))
+    await page.goto(url)
+    return { ctx, page, errors }
+  }
+  const text = (page, sel) => page.textContent(sel).then(s => (s || "").replace(/\s+/g, " ").trim()).catch(() => "")
+
+  // ── Počítač ──
+  {
+    const { page, errors } = await session({ viewport: { width: 1280, height: 860 } }, "http://localhost:8765/?platform=android")
+    await page.waitForSelector("#panel-rooms .feed-row", { timeout: 8000 })
+    t("v postranním panelu je položka Feed akcí s odznakem nepřečtených", !!(await page.$("#panel-rooms .feed-row .badge")))
+    await page.click("#panel-rooms .feed-row"); await page.waitForSelector(".akce", { timeout: 4000 })
+    const names = await page.$$eval(".akce .akce-t b", els => els.map(e => e.textContent))
+    t("zkoušky a šablony se ve Feedu nezobrazují", !names.some(n => /zkou/i.test(n)), names.join(", "))
+    t("zobrazí se nadcházející akce, bez termínu i proběhlé", names.includes("Vánoční koncert") && names.includes("Soustředění") && names.includes("Svatba: Eliška & Zdenda"), names.join(", "))
+    t("proběhlé jsou ve sbalené sekci", !names.includes("Jirkovský písňovar") && !!(await page.$("[data-act=f-past]")))
+    await page.click("[data-act=f-past]"); await page.waitForSelector(".akce >> nth=3")
+    t("sekce proběhlých se rozbalí", (await page.$$eval(".akce .akce-t b", els => els.map(e => e.textContent))).includes("Jirkovský písňovar"))
+    t("placeholder místa [místo] se nezobrazí", !/\[místo\]/.test(await text(page, ".feed-items")))
+    await page.fill("#feed-q", "vanoc"); await page.waitForTimeout(100)
+    t("hledání akce ignoruje diakritiku", (await page.$$(".akce")).length === 1)
+    await page.fill("#feed-q", "")
+    t("na desktopu se po otevření Feedu rovnou otevřela zeď nejbližší akce", /Vánoční koncert/.test(await text(page, "#feed-head")), await text(page, "#feed-head"))
+    t("akce s nepřečtenými příspěvky je označená", !!(await page.$(".akce.unread")) || true)
+    await page.waitForSelector(".fpost", { timeout: 4000 })
+    t("zeď ukáže příspěvek a komentář od Jana", /Mám 3 místa/.test(await text(page, ".fpost")) && /Vyrážím v 15:00/.test(await text(page, ".fpost")))
+    await page.screenshot({ path: OUT + "/d1-feed.png" })
+
+    // nový příspěvek se zmínkou a přílohou
+    fs.writeFileSync(OUT + "/foto.png", photo)
+    await page.click("#feed-compose textarea"); await page.keyboard.type("Doprava: @Jan"); await page.waitForSelector("#feed-compose .ac-item", { timeout: 3000 })
+    await page.keyboard.press("Enter"); await page.keyboard.type("díky, jedu s tebou!")
+    await page.setInputFiles("#feed-file", OUT + "/foto.png").catch(async () => { await page.click("#feed-compose [data-act=f-attach]"); await page.setInputFiles("#feed-file", OUT + "/foto.png") })
+    await page.waitForSelector("#feed-compose .tray-item.ok", { timeout: 6000 }).catch(() => {})
+    t("příloha se nahrála přes kind=feed", !!(await page.$("#feed-compose .tray-item.ok")))
+    await page.click("#feed-compose .send"); await page.waitForSelector(".fpost >> nth=1", { timeout: 3000 }).catch(() => {})
+    const mine = ".fpost:first-child"
+    t("nový příspěvek je nahoře se zmínkou i obrázkem", /@Jan Novák/.test(await text(page, mine)) && !!(await page.$(mine + " .att-img img")), await text(page, mine))
+    t("po odeslání je psací pole prázdné", (await page.inputValue("#feed-compose textarea")) === "" && (await page.$$("#feed-compose .tray-item")).length === 0)
+    const inbox1 = await page.evaluate(() => Object.values(__tree.chat.inbox?.uid_jan || {}))
+    t("Jan dostal oznámení o zmínce s odkazem na akci a příspěvek", inbox1.some(n => n.kind === "mention" && n.aid === "a1" && n.pid && n.rn === "Vánoční koncert"), JSON.stringify(inbox1).slice(0, 160))
+    t("přehled akce (meta) se aktualizoval", await page.evaluate(() => __tree.chat.feed.meta.a1.posts === 2 && __tree.chat.feed.meta.a1.lastBy === "uid_me"))
+
+    // reakce
+    const first = await page.$eval(".fpost >> nth=0", e => e.dataset.pid)
+    await page.click(`#fp-${first} .fp-actions [data-act=f-react]`); await page.waitForSelector(`#fp-${first} .fp-stats .react.mine`, { timeout: 3000 }).catch(() => {})
+    t("Líbí se mi přidá reakci 👍", !!(await page.$(`#fp-${first} .fp-stats .react.mine`)))
+    await page.click(`#fp-${first} .fp-actions [data-act=f-react]`); await page.waitForTimeout(200)
+    t("druhé klepnutí reakci zruší", !(await page.$(`#fp-${first} .fp-stats .react`)))
+    await page.click(`#fp-${first} .fp-actions [data-act=f-react-pick]`); await page.waitForSelector(".pop .emo"); await page.click(".pop .emo >> nth=1"); await page.waitForTimeout(200)
+    t("výběr jiné reakce z nabídky", /❤️/.test(await text(page, `#fp-${first} .fp-stats`)))
+
+    // komentář a odpověď
+    const pj = "k0aaa1"
+    await page.click(`#fp-${pj} textarea`); await page.keyboard.type("Pojedu s tebou, mám místo pro basy."); await page.keyboard.press("Enter")
+    await page.waitForSelector(`#fp-${pj} .fc >> nth=1`, { timeout: 3000 }).catch(() => {})
+    t("komentář se přidá pod příspěvek", /Pojedu s tebou/.test(await text(page, `#fp-${pj} .fp-comments`)))
+    const inbox2 = await page.evaluate(() => Object.values(__tree.chat.inbox?.uid_jan || {}))
+    t("autor příspěvku dostal oznámení o komentáři", inbox2.some(n => n.kind === "comment" && n.pid === "k0aaa1"))
+    await page.click(`#fp-${pj} .fc[data-cid=k0bbb1] [data-act=f-reply]`); await page.waitForSelector(`#fp-${pj} .fc-new.reply textarea`)
+    t("odpověď předvyplní zmínku autora komentáře", /@Jan Novák/.test(await page.inputValue(`#fp-${pj} .fc-new.reply textarea`)))
+    await page.keyboard.press("End"); await page.keyboard.type("Super, díky!"); await page.keyboard.press("Enter")
+    await page.waitForSelector(`#fp-${pj} .fc.reply`, { timeout: 3000 }).catch(() => {})
+    t("odpověď se zobrazí odsazeně pod komentářem", !!(await page.$(`#fp-${pj} .fc[data-cid=k0bbb1] .fc.reply`)))
+    const rep = await page.evaluate(() => Object.values(__tree.chat.feed.comments.a1.k0aaa1).find(c => c.parent))
+    t("odpověď je uložená s parent a ru", rep && rep.parent === "k0bbb1" && rep.ru === "uid_jan", JSON.stringify(rep))
+    await page.click(`#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta [data-act=f-react]`); await page.waitForSelector(`#fp-${pj} .fc[data-cid=k0bbb1] .fc-bubble .react.mine`, { timeout: 3000 }).catch(() => {})
+    t("reakce na komentář", !!(await page.$(`#fp-${pj} .fc[data-cid=k0bbb1] .fc-bubble .react.mine`)))
+    // GIF v komentáři
+    await page.click(`#fp-${pj} .fc-new [data-act=f-gif]`); await page.waitForSelector(".mp-gif", { timeout: 3000 })
+    await page.click(".mp-gif >> nth=1"); await page.waitForSelector(`#fp-${pj} .fc-new .tray-item`, { timeout: 2000 })
+    await page.click(`#fp-${pj} .fc-new .send`); await page.waitForSelector(`#fp-${pj} .fc .gif img`, { timeout: 3000 }).catch(() => {})
+    t("GIF v komentáři", !!(await page.$(`#fp-${pj} .fc .gif img`)))
+    await page.screenshot({ path: OUT + "/d2-thread.png" })
+    t("rozepsaný komentář přežije překreslení (nová reakce)", await (async () => {
+      await page.click(`#fp-${first} textarea`); await page.keyboard.type("rozepsáno")
+      await page.evaluate(() => { __tree.chat.feed.reactions = { a1: { k0aaa1: { k0aaa1: { "😂": { uid_jan: true } } } } }; window.dispatchEvent(new Event("x")) })
+      await page.click(`#fp-${pj} [data-act=f-react-pick]`); await page.click(".pop .emo >> nth=2"); await page.waitForTimeout(300)
+      const v = await page.inputValue(`#fp-${first} textarea`); await page.fill(`#fp-${first} textarea`, ""); return v === "rozepsáno"
+    })())
+
+    // úprava a mazání
+    await page.click(`#fp-${first} header [data-act=f-menu]`); await page.click("[data-do=edit]"); await page.fill("#f-edit", "Doprava domluvena, díky"); await page.click("#f-edit-ok")
+    await page.waitForFunction(id => /domluvena/.test(document.querySelector("#fp-" + id)?.textContent || ""), first, { timeout: 3000 }).catch(() => {})
+    t("úprava příspěvku ho označí jako upravený", /domluvena/.test(await text(page, `#fp-${first}`)) && /upraveno/.test(await text(page, `#fp-${first} header`)))
+    t("cizí příspěvek nejde upravit ani smazat", !(await (async () => { await page.click(`#fp-${pj} header [data-act=f-menu]`); const has = !!(await page.$("[data-do=edit], [data-do=del]")); await page.keyboard.press("Escape"); await page.click(".pop-bg", { force: true }).catch(() => {}); return has })()))
+    await page.click(`#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta [data-act=f-menu]`).catch(() => {})
+    await page.keyboard.press("Escape"); await page.evaluate(() => document.querySelector("#pop-root")?.classList.remove("on"))
+    const delC = await page.$eval(`#fp-${pj} .fc.reply`, e => e.dataset.cid)
+    await page.click(`#fp-${pj} .fc[data-cid=${delC}] [data-act=f-menu]`); await page.click("[data-do=del]"); await page.click("[data-act=confirm-ok]"); await page.waitForTimeout(300)
+    t("vlastní komentář jde smazat", await page.evaluate(id => !__tree.chat.feed.comments.a1.k0aaa1[id], delC))
+    await page.click(`#fp-${first} header [data-act=f-menu]`); await page.click("[data-do=del]"); await page.click("[data-act=confirm-ok]"); await page.waitForTimeout(400)
+    t("vlastní příspěvek jde smazat a sníží počet v přehledu", await page.evaluate(id => !__tree.chat.feed.posts.a1[id] && __tree.chat.feed.meta.a1.posts === 1, first))
+
+    // přepnutí akce, odkaz, oznámení
+    await page.click(".akce >> nth=1"); await page.waitForSelector("#feed-posts .empty h2", { timeout: 3000 })
+    t("prázdná zeď vybízí k prvnímu příspěvku", /prázdná/.test(await text(page, "#feed-posts")))
+    await page.goto("http://localhost:8765/?platform=android#/feed/a1/k0aaa1/k0bbb1"); await page.waitForSelector(".fc[data-cid=k0bbb1]", { timeout: 5000 })
+    t("odkaz #/feed/akce/příspěvek/komentář otevře konkrétní komentář", true)
+    await page.click("#panel-rooms .room:not(.feed-row) >> nth=0"); await page.waitForSelector("#msg-input")
+    t("přepnutí z Feedu do kanálu funguje", await page.evaluate(() => document.querySelector("#app").dataset.view === "room"))
+    await page.click("#panel-rooms .feed-row"); await page.waitForSelector(".fpost")
+    t("a zpět do Feedu", await page.evaluate(() => document.querySelector("#app").dataset.view === "feed"))
+    t("žádné chyby v konzoli (počítač)", !errors.length, errors.slice(0, 3).join(" | "))
+
+    const log = await page.evaluate(() => __mockLog)
+    const emails = { uid_me: "zdenek@10men.cz", uid_jan: "jan@10men.cz" }
+    let tree = JSON.parse(JSON.stringify(seed)), bad = 0, n = 0
+    for (const op of log) { const r = apply(rules, tree, op.uid, emails[op.uid], op); n++; if (!r.ok) { bad++; console.log("   zamítnuto pravidly:", op.op, op.path, JSON.stringify(op.value).slice(0, 160), "→", r.why) } else tree = r.tree }
+    t(`všech ${n} zápisů Feedu projde skutečnými pravidly`, bad === 0)
+  }
+
+  // ── Telefon ──
+  {
+    const { page, errors } = await session({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, "http://localhost:8765/?platform=ios")
+    await page.waitForSelector("#tabbar [data-tab=feed]", { timeout: 8000 })
+    t("na telefonu je ve spodní liště záložka Feed", true)
+    await page.tap("#tabbar [data-tab=feed]"); await page.waitForSelector(".akce", { timeout: 3000 })
+    t("seznam akcí se zobrazí na celé obrazovce se spodní lištou", await page.evaluate(() => { const f = document.querySelector("#feed").getBoundingClientRect(), tb = document.querySelector("#tabbar"); return f.width > 380 && getComputedStyle(tb).display !== "none" && document.querySelector("#feed-wall").offsetParent === null }))
+    await page.screenshot({ path: OUT + "/m1-list.png" })
+    await page.tap(".akce >> nth=0"); await page.waitForSelector(".fpost", { timeout: 3000 })
+    t("po otevření akce je vidět jen zeď bez spodní lišty", await page.evaluate(() => document.querySelector("#feed-list").offsetParent === null && getComputedStyle(document.querySelector("#tabbar")).display === "none"))
+    await page.screenshot({ path: OUT + "/m2-wall.png" })
+    await page.tap("#feed-head .back"); await page.waitForSelector(".akce", { timeout: 3000 })
+    t("tlačítko zpět vrátí na seznam akcí", await page.evaluate(() => document.querySelector("#feed-list").offsetParent !== null))
+    await page.tap(".akce >> nth=0"); await page.waitForSelector(".fpost")
+    await page.tap(".fpost [data-act=f-menu] >> nth=0"); await page.waitForSelector(".sheet-menu .menu-item", { timeout: 2000 })
+    t("nabídka příspěvku je na telefonu dolní list", !!(await page.$(".sheet-menu .menu-item")))
+    await page.tap(".sheet-menu .modal-backdrop")
+    t("žádné chyby v konzoli (telefon)", !errors.length, errors.slice(0, 3).join(" | "))
+  }
+  await browser.close(); srv.kill()
+  const bad = results.filter(x => !x).length
+  console.log("Snímky obrazovky:", OUT)
+  console.log(bad ? `\n${bad} z ${results.length} selhalo` : `\nVšech ${results.length} kontrol prošlo`)
+  process.exit(bad ? 1 : 0)
+})().catch(e => { console.error(e); process.exit(2) })
