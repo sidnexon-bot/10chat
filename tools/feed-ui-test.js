@@ -124,14 +124,27 @@ const uploads = new Map()
     t("Jan dostal oznámení o zmínce s odkazem na akci a příspěvek", inbox1.some(n => n.kind === "mention" && n.aid === "a1" && n.pid && n.rn === "Vánoční koncert"), JSON.stringify(inbox1).slice(0, 160))
     t("přehled akce (meta) se aktualizoval", await page.evaluate(() => __tree.chat.feed.meta.a1.posts === 2 && __tree.chat.feed.meta.a1.lastBy === "uid_me"))
 
+    // zobrazení příspěvku
+    await page.waitForFunction(() => __tree.chat.feed.views?.a1?.k0aaa1?.uid_me, null, { timeout: 8000 }).catch(() => {})
+    t("příspěvek, který člen viděl, se zapíše jako zobrazený", await page.evaluate(() => typeof __tree.chat.feed.views?.a1?.k0aaa1?.uid_me === "number"))
+    await page.waitForSelector("#fp-k0aaa1 [data-act=f-viewers]", { timeout: 3000 }).catch(() => {})
+    t("pod příspěvkem je počet zobrazení", /1 zobrazení/.test(await text(page, "#fp-k0aaa1 .fp-stats")))
+    await page.click("#fp-k0aaa1 [data-act=f-viewers]"); await page.waitForSelector(".ul-row", { timeout: 3000 }); await page.waitForTimeout(450); await page.screenshot({ path: OUT + "/d7-viewers.png" })
+    t("klepnutí na zobrazení ukáže uživatele, kteří příspěvek viděli (profilovka a jméno, bez emoji)", await page.evaluate(() => { const r = [...document.querySelectorAll(".ul-row")]; return r.length === 1 && !!r[0].querySelector(".av") && /Zdeněk/.test(r[0].textContent) && !r[0].querySelector(".ul-emo") }))
+    await page.click(".modal-head .close"); await page.waitForTimeout(300)
     // reakce
     const first = await page.$eval(".fpost >> nth=0", e => e.dataset.pid)
     await page.click(`#fp-${first} .fp-actions [data-act=f-react]`); await page.waitForSelector(`#fp-${first} .fp-actions .fa-btn.on`, { timeout: 3000 }).catch(() => {})
-    t("Líbí se mi přidá reakci 👍", !!(await page.$(`#fp-${first} .fp-actions .fa-btn.on`)) && (await text(page, `#fp-${first} .fp-actions .fa-btn.on`)).trim() === "1")
+    t("Líbí se mi přidá reakci 👍", !!(await page.$(`#fp-${first} .fp-actions .fa-btn.on`)) && (await text(page, `#fp-${first} .fp-stats .fp-rx b`)).trim() === "1")
     await page.click(`#fp-${first} .fp-actions [data-act=f-react]`); await page.waitForTimeout(200)
     t("druhé klepnutí reakci zruší", !(await page.$(`#fp-${first} .fp-actions .fa-btn.on`)))
     await page.click(`#fp-${first} .fp-actions [data-act=f-react-pick]`); await page.waitForSelector(".pop .emo"); await page.click(".pop .emo >> nth=1"); await page.waitForTimeout(200)
-    t("výběr jiné reakce z nabídky", /❤️/.test(await text(page, `#fp-${first} .fp-actions`)))
+    t("výběr jiné reakce z nabídky", /❤️/.test(await text(page, `#fp-${first} .fp-stats`)))
+    // kdo reagoval: seznam v okně
+    await page.click(`#fp-${first} .fp-rx`); await page.waitForSelector(".ul-row", { timeout: 3000 }); await page.waitForTimeout(450); await page.screenshot({ path: OUT + "/d6-reactors.png" })
+    t("klepnutí na počet reakcí ukáže seznam s profilovkou, jménem a emoji vpravo", await page.evaluate(() => { const r = document.querySelector(".ul-row"); return !!r.querySelector(".av") && /Zdeněk/.test(r.querySelector(".ul-name").textContent) && /❤️/.test(r.querySelector(".ul-emo").textContent) && document.querySelectorAll(".rx-tab").length === 2 }))
+    await page.click(".rx-tab >> nth=1"); t("záložka s emoji filtruje seznam", (await page.$$(".ul-row")).length === 1)
+    await page.click(".modal-head .close"); await page.waitForTimeout(300)
 
     // anketa
     await page.click("#feed-compose [data-act=f-poll]"); await page.waitForSelector("#feed-compose .poll-edit:not(.hidden)")
@@ -217,7 +230,7 @@ const uploads = new Map()
     t("Zobrazit odpovědi vlákno rozbalí", (await page.$$(`#fp-${pj} .fc.d1`)).length === 2)
     t("čas jako na Facebooku (právě teď / před X m)", /^(právě teď|před \d+ (m|h|d))$/.test((await page.textContent(`#fp-${pj} .fc.d1 >> nth=1 >> .fc-head time`)).trim()) && /^(právě teď|před \d+ (m|h|d))$/.test((await page.textContent(`#fp-${pj} .fp-who time`)).trim()))
     await page.click(`#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta [data-act=f-react]`); await page.waitForSelector(`#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta .fa-btn.on`, { timeout: 3000 }).catch(() => {})
-    t("reakce na komentář", !!(await page.$(`#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta .fa-btn.on`)) && (await text(page, `#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta .fa-btn.on`)).trim() === "1")
+    t("reakce na komentář", !!(await page.$(`#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta .fa-btn.on`)) && /1/.test(await text(page, `#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main > .fc-meta .fc-rx`)))
     t("komentář má tři řádky: jméno a čas, obsah, tlačítka", await page.evaluate(pj => { const m = document.querySelector(`#fp-${pj} .fc[data-cid=k0bbb1] > .fc-main`); const k = [...m.children].slice(0, 3).map(e => e.className); return k[0] === "fc-head" && k[1] === "fc-bubble" && k[2] === "fc-meta" && !!m.querySelector(".fc-head time") && !m.querySelector(".fc-bubble .msg-name") }, pj))
     // GIF v komentáři
     await page.click(`#fp-${pj} .fc-new [data-act=f-gif]`); await page.waitForSelector(".mp-gif", { timeout: 3000 })
@@ -257,6 +270,7 @@ const uploads = new Map()
     t("a zpět do Feedu", await page.evaluate(() => document.querySelector("#app").dataset.view === "feed"))
     t("žádné chyby v konzoli (počítač)", !errors.length, errors.slice(0, 3).join(" | "))
 
+    t("vlastní příspěvky se mezi zobrazení nepočítají", await page.evaluate(() => Object.keys(__tree.chat.feed.views?.a1 || {}).every(pid => __tree.chat.feed.posts.a1[pid]?.uid !== "uid_me")))
     const log = await page.evaluate(() => __mockLog)
     const emails = { uid_me: "zdenek@10men.cz", uid_jan: "jan@10men.cz" }
     let tree = JSON.parse(JSON.stringify(seed)), bad = 0, n = 0
@@ -294,7 +308,8 @@ const uploads = new Map()
     await page.screenshot({ path: OUT + "/m2-wall.png" })
     // telefon: výchozí rozložení jako na Facebooku, komentáře ve spodní kartě
     t("na telefonu zeď nemá inline komentáře, jen počty a tlačítka", await page.evaluate(() => !document.querySelector(".fp-comments") && !!document.querySelector(".fpost .fp-stats .fp-count") && /1 komentář/.test(document.querySelector(".fpost .fp-count").textContent) && document.querySelectorAll(".fpost .fp-actions.m .fa-btn").length >= 2))
-    t("počty: reakce vlevo, komentáře vpravo", await page.evaluate(() => { const s = document.querySelector(".fpost .fp-stats"), c = s.querySelector(".fp-count").getBoundingClientRect(); return c.right > s.getBoundingClientRect().right - 8 && getComputedStyle(s).justifyContent === "space-between" }))
+    await page.waitForFunction(() => /zobrazení/.test(document.querySelector(".fpost .fp-stats")?.textContent || ""), null, { timeout: 6000 }).catch(() => {})
+    t("počty: komentáře a zobrazení vpravo", await page.evaluate(() => { const s = document.querySelector(".fpost .fp-stats"), c = s.querySelector(".fp-meta").getBoundingClientRect(); return c.right > s.getBoundingClientRect().right - 8 && /1 komentář/.test(s.textContent) && /1 zobrazení/.test(s.textContent) }))
     t("karta komentářů je zpočátku skrytá", await page.evaluate(() => document.querySelector("#feed-sheet").hidden))
     await page.tap(".fpost .fp-count >> nth=0"); await page.waitForSelector("#feed-sheet .fs-card .fc", { timeout: 3000 }); await page.waitForTimeout(500)
     await page.screenshot({ path: OUT + "/m6-sheet.png" })

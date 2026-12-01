@@ -29,7 +29,7 @@ export function createFeed(h) {
   const st = {
     all: {}, meta: {}, reads: {}, ready: false, active: false,
     aid: null, jump: null, token: 0, unsubs: [],
-    posts: new Map(), hasMore: false, oldest: null, comments: {}, reactions: {}, votes: {},
+    posts: new Map(), hasMore: false, oldest: null, comments: {}, reactions: {}, votes: {}, views: {},
     comp: {}, labels: new Map(), replying: null, sheet: null, openCm: new Set(), openRep: new Set(), showPast: false, q: ""
   }
   const akceList = () => feedAkce(st.all)
@@ -46,7 +46,7 @@ export function createFeed(h) {
   }
 
   function stop() { st.unsubs.forEach(u => { try { u() } catch {} }); st.unsubs = []; st.token++ }
-  function clearWall() { st.sheet = null; st.posts = new Map(); st.comments = {}; st.reactions = {}; st.votes = {}; st.hasMore = false; st.oldest = null; st.replying = null; st.openCm = new Set(); st.openRep = new Set() }
+  function clearWall() { st.sheet = null; st.posts = new Map(); st.comments = {}; st.reactions = {}; st.votes = {}; st.views = {}; st.viewSent = new Set(); st.hasMore = false; st.oldest = null; st.replying = null; st.openCm = new Set(); st.openRep = new Set() }
 
   async function open(aid, pid, cid) {
     st.active = true
@@ -81,7 +81,8 @@ export function createFeed(h) {
         F.onChildRemoved(live, c => { if (token !== st.token) return; st.posts.delete(c.key); renderPosts() }),
         F.onValue(R("feed/comments/" + aid), s => { if (token !== st.token) return; st.comments = s.val() || {}; renderPosts() }),
         F.onValue(R("feed/reactions/" + aid), s => { if (token !== st.token) return; st.reactions = s.val() || {}; renderPosts() }),
-        F.onValue(R("feed/votes/" + aid), s => { if (token !== st.token) return; st.votes = s.val() || {}; renderPosts() })
+        F.onValue(R("feed/votes/" + aid), s => { if (token !== st.token) return; st.votes = s.val() || {}; renderPosts() }),
+        F.onValue(R("feed/views/" + aid), s => { if (token !== st.token) return; st.views = s.val() || {}; renderPosts() })
       )
       st.loaded = true
       renderPosts()
@@ -209,7 +210,7 @@ export function createFeed(h) {
     for (const k of Object.keys(st.comp)) { if (k !== "post") { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(k)}"]`); if (ta) { ta.value = st.comp[k].text || ""; autosize(ta) } renderTray(k) } }
     if (ck) { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(ck)}"]`); if (ta) { ta.focus(); try { ta.setSelectionRange(pos[0], pos[1]) } catch {} } }
     if (st.replying && !ck) el.querySelector(`textarea[data-ck="${CSS.escape(st.replying)}"]`)?.focus()
-    renderSheet(); doJump(); schedulePollTick()
+    renderSheet(); doJump(); schedulePollTick(); observePosts()
   }
 
   // čas jako na Facebooku: právě teď, před X m / h / d, od týdne datum
@@ -242,15 +243,27 @@ export function createFeed(h) {
   }
 
   const commentsOf = pid => Object.entries(st.comments[pid] || {}).map(([id, c]) => ({ id, ...c })).sort((a, b) => a.id < b.id ? -1 : 1)
-  // řádek akcí pod příspěvkem: Líbí se mi, komentáře, další reakce (ikony s počty); ostatní emoji jako drobné štítky
-  function actionRow(p, n) {
-    const can = h.canWrite(), lk = (reactTotals(p.id, p.id).find(([e]) => e === LIKE) || [0, []])[1].length
-    const others = reactChips(p.id, p.id, true, LIKE)
+  // řádek s počty pod příspěvkem: reakce vlevo (klepnutí ukáže, kdo reagoval), komentáře a zobrazení vpravo (klepnutí na zobrazení ukáže, kdo příspěvek viděl)
+  const rxUsers = (pid, tid) => { const m = new Map(); for (const [e, u] of Object.entries(reactOf(pid, tid))) for (const uid of Object.keys(u || {})) { if (!m.has(uid)) m.set(uid, []); m.get(uid).push(e) } return m }
+  const viewersOf = pid => Object.keys(st.views[pid] || {})
+  function rxButton(pid, tid, cls) {
+    const t = reactTotals(pid, tid), users = rxUsers(pid, tid).size; if (!users) return ""
+    return `<button class="${cls}" data-act="f-reactors" data-pid="${esc(pid)}" data-tid="${esc(tid)}" aria-label="Kdo reagoval: ${users}"><span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${users}</b></button>`
+  }
+  function statsRow(p, n) {
+    const v = viewersOf(p.id).length, rx = rxButton(p.id, p.id, "fp-rx")
+    if (!rx && !n && !v) return ""
+    const cm = n ? `<button class="fp-count" data-act="${phone() ? "f-thread" : "f-expand"}" data-pid="${esc(p.id)}">${n} ${plural(n, "komentář", "komentáře", "komentářů")}</button>` : ""
+    const vw = v ? `<button class="fp-count" data-act="f-viewers" data-pid="${esc(p.id)}">${v} zobrazení</button>` : ""
+    return `<div class="fp-stats">${rx || "<span></span>"}<span class="fp-meta">${cm}${vw}</span></div>`
+  }
+  // řádek akcí pod příspěvkem na počítači: ikony Líbí se mi, komentáře, další reakce
+  function actionRow(p) {
+    const can = h.canWrite()
     return `<div class="fp-actions">
-      <button class="fa-btn${iLike(p.id, p.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, p.id)}" aria-label="Líbí se mi${lk ? ", " + lk : ""}" ${can ? "" : "disabled"}>${ic("thumb")}${lk ? `<span>${lk}</span>` : ""}</button>
-      <button class="fa-btn" data-act="f-comment" data-pid="${esc(p.id)}" aria-label="Komentáře${n ? ", " + n : ""}">${ic("comment")}${n ? `<span>${n}</span>` : ""}</button>
-      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}
-      ${others}</div>`
+      <button class="fa-btn${iLike(p.id, p.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, p.id)}" aria-label="Líbí se mi" title="Líbí se mi" ${can ? "" : "disabled"}>${ic("thumb")}</button>
+      <button class="fa-btn" data-act="f-comment" data-pid="${esc(p.id)}" aria-label="Komentovat" title="Komentovat">${ic("comment")}</button>
+      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}</div>`
   }
 
   // ── Anketa ──────────────────────────────────────────────────────
@@ -309,21 +322,57 @@ export function createFeed(h) {
         <button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button></header>
       <div class="fp-body">${textOf(p)}${mediaOf(p)}${imgs}</div>
       ${pollHtml(p)}
-      ${phone() ? phoneRows(p, n) : actionRow(p, n)}
+      ${statsRow(p, n)}
+      ${phone() ? phoneRows(p) : actionRow(p)}
       ${phone() ? "" : `<div class="fp-comments">
         ${hidden > 0 ? `<button class="fc-more" data-act="f-expand" data-pid="${esc(p.id)}">Zobrazit starší komentáře (${hidden})</button>` : ""}
         ${shown.map(c => commentHtml(p, c, cms)).join("")}
         ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Komentář…")}</div>` : ""}
       </div>`}</article>`
   }
-  // telefon: řádek s počty (reakce vlevo, komentáře vpravo) a pod ním tlačítka
-  function phoneRows(p, n) {
-    const t = reactTotals(p.id, p.id), total = t.reduce((a, [, u]) => a + u.length, 0), can = h.canWrite()
-    const stats = total || n ? `<div class="fp-stats"><span class="fp-rx" ${total ? `title="${esc(t.map(([e, u]) => e + " " + u.length).join("  "))}"` : ""}>${total ? `<span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${total}</b>` : ""}</span>${n ? `<button class="fp-count" data-act="f-thread" data-pid="${esc(p.id)}">${n} ${plural(n, "komentář", "komentáře", "komentářů")}</button>` : ""}</div>` : ""
-    return `${stats}<div class="fp-actions m">
+  // telefon: tlačítka pod řádkem s počty
+  function phoneRows(p) {
+    const can = h.canWrite()
+    return `<div class="fp-actions m">
       <button class="fa-btn${iLike(p.id, p.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, p.id)}" ${can ? "" : "disabled"}>${ic("thumb")}<span>Líbí se mi</span></button>
       <button class="fa-btn" data-act="f-thread" data-pid="${esc(p.id)}" data-focus="1">${ic("comment")}<span>Komentovat</span></button>
       ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}<span>Reagovat</span></button>` : ""}</div>`
+  }
+
+  // seznamy uživatelů: kdo reagoval (s emoji vpravo) a kdo příspěvek viděl
+  const userRow = (uid, right) => `<li class="ul-row">${h.avatar(uid)}<span class="ul-name">${esc(h.nameOf(uid))}</span>${right ? `<span class="ul-emo">${right}</span>` : ""}</li>`
+  function openReactors(pid, tid) {
+    const users = rxUsers(pid, tid); if (!users.size) return
+    const tot = reactTotals(pid, tid)
+    const list = f => [...users.entries()].filter(([, es]) => !f || es.includes(f)).sort((a, b) => h.nameOf(a[0]).localeCompare(h.nameOf(b[0]), "cs"))
+    const draw = f => list(f).map(([uid, es]) => userRow(uid, f ? esc(f) : es.map(esc).join(" "))).join("")
+    const el = h.openModal({ title: "Reakce", kind: "small", body: `<div class="rx-tabs" role="tablist">${[["", `Vše ${users.size}`], ...tot.map(([e, u]) => [e, `${e} ${u.length}`])].map(([e, l], i) => `<button type="button" role="tab" class="rx-tab${i ? "" : " on"}" data-f="${esc(e)}" aria-selected="${!i}">${esc(l)}</button>`).join("")}</div><ul class="ul" id="rx-list">${draw("")}</ul>` })
+    el.addEventListener("click", e => { const b = e.target.closest(".rx-tab"); if (!b) return; $$(".rx-tab", el).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b) }); $("#rx-list", el).innerHTML = draw(b.dataset.f) })
+  }
+  function openViewers(pid) {
+    const ids = viewersOf(pid).sort((a, b) => (st.views[pid][b] || 0) - (st.views[pid][a] || 0)); if (!ids.length) return
+    h.openModal({ title: `Zobrazení (${ids.length})`, kind: "small", body: `<ul class="ul">${ids.map(u => userRow(u, "")).join("")}</ul>` })
+  }
+
+  // zobrazení příspěvku: člen ho viděl, když byl aspoň zpola (u dlouhých aspoň půl obrazovky) vidět po dobu necelé vteřiny; vlastní příspěvek se nepočítá
+  let io = null; const viewTimers = new Map()
+  function observePosts() {
+    io?.disconnect(); viewTimers.forEach(clearTimeout); viewTimers.clear()
+    if (!st.active || !st.aid) return
+    io = new IntersectionObserver(es => {
+      for (const e of es) {
+        const pid = e.target.dataset.pid, r = e.intersectionRect, b = e.boundingClientRect
+        const seen = e.isIntersecting && r.height >= Math.min(b.height * .5, innerHeight * .5)
+        if (seen && !viewTimers.has(pid)) viewTimers.set(pid, setTimeout(() => { viewTimers.delete(pid); markViewed(pid) }, 700))
+        else if (!seen && viewTimers.has(pid)) { clearTimeout(viewTimers.get(pid)); viewTimers.delete(pid) }
+      }
+    }, { threshold: [0, .25, .5, .75, 1] })
+    $$(".fpost").forEach(el => { const p = st.posts.get(el.dataset.pid); if (p && p.uid !== S.uid && !st.views[p.id]?.[S.uid]) io.observe(el) })
+  }
+  function markViewed(pid) {
+    const p = st.posts.get(pid); if (!p || p.uid === S.uid || st.views[pid]?.[S.uid] || st.viewSent.has(pid) || document.visibilityState !== "visible") return
+    st.viewSent.add(pid)
+    F.set(R(`feed/views/${st.aid}/${pid}/${S.uid}`), F.serverTimestamp()).catch(() => st.viewSent.delete(pid))
   }
 
   // spodní karta s vlákny komentářů (telefon)
@@ -371,7 +420,6 @@ export function createFeed(h) {
     const rkey = `c:${p.id}:${c.id}`
     const replyTo = depth === 0 ? c.id : rootId
     const open = st.openRep.has(c.id) || st.replying === rkey
-    const lk = (reactTotals(p.id, c.id).find(([e]) => e === LIKE) || [0, []])[1].length
     const canW = h.canWrite()
     return `<div class="fc d${depth}" id="fc-${esc(c.id)}" data-cid="${esc(c.id)}" data-pid="${esc(p.id)}">
       <button class="plain fc-av" data-act="profile" data-uid="${esc(c.uid)}" aria-label="Profil: ${esc(h.nameOf(c.uid))}">${h.avatar(c.uid, "sm")}</button>
@@ -379,9 +427,9 @@ export function createFeed(h) {
         <div class="fc-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(c.uid)}">${esc(h.nameOf(c.uid))}</button><span class="sep" aria-hidden="true">·</span><time datetime="${c.ts ? new Date(c.ts).toISOString() : ""}" title="${esc(fullTime(c.ts))}">${esc(relShort(c.ts))}</time>${c.edited ? '<span class="sep" aria-hidden="true">·</span><span class="edited">upraveno</span>' : ""}<button class="icon-btn sm fc-more-btn" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
         <div class="fc-bubble">${textOf(c)}${mediaOf(c)}${imgsOf(c)}</div>
         <div class="fc-meta">
-          <button class="fa-btn${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}" aria-label="Líbí se mi${lk ? ", " + lk : ""}" ${canW ? "" : "disabled"}>${ic("thumb")}${lk ? `<span>${lk}</span>` : ""}</button>
+          <button class="fa-btn${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}" aria-label="Líbí se mi" ${canW ? "" : "disabled"}>${ic("thumb")}</button>
           ${canW ? `<button class="fa-btn" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(replyTo)}" data-ru="${esc(c.uid)}" aria-label="Odpovědět" title="Odpovědět">${ic("comment")}</button><button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}
-          ${reactChips(p.id, c.id, true, LIKE)}</div>
+          ${rxButton(p.id, c.id, "fc-rx")}</div>
         ${sub.length && !open ? `<button class="fc-more" data-act="f-replies" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="false">${ic("reply")} Zobrazit ${total} ${plural(total, "odpověď", "odpovědi", "odpovědí")}${ic("chevron")}</button>` : ""}
         ${sub.length && open ? `<div class="fc-replies">${sub.map(r => commentHtml(p, r, all, 1, c.id)).join("")}</div><button class="fc-more less" data-act="f-replies-hide" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="true">Skrýt odpovědi</button>` : ""}
         ${canW && st.replying === rkey ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Napsat odpověď…")}</div>` : ""}
@@ -689,7 +737,7 @@ export function createFeed(h) {
     if (cid) {
       for (const x of [cid, ...replies.map(r => r.id)]) { upd[`feed/comments/${aid}/${pid}/${x}`] = null; upd[`feed/reactions/${aid}/${pid}/${x}`] = null }
     } else {
-      upd[`feed/posts/${aid}/${pid}`] = null; upd[`feed/comments/${aid}/${pid}`] = null; if (it.poll) upd[`feed/votes/${aid}/${pid}`] = null; upd[`feed/reactions/${aid}/${pid}`] = null
+      upd[`feed/posts/${aid}/${pid}`] = null; upd[`feed/comments/${aid}/${pid}`] = null; if (it.poll) upd[`feed/votes/${aid}/${pid}`] = null; if (st.views[pid]) upd[`feed/views/${aid}/${pid}`] = null; upd[`feed/reactions/${aid}/${pid}`] = null
       if ((st.meta[aid]?.posts || 0) > 0) upd[`feed/meta/${aid}/posts`] = F.increment(-1)
     }
     try { await F.update(R(""), upd) } catch (e) { h.fail(e, `Smazání se nepodařilo`) }
@@ -713,6 +761,8 @@ export function createFeed(h) {
     "f-expand": el => { st.openCm.add(el.dataset.pid); renderPosts() },
     "f-replies": el => { st.openRep.add(el.dataset.cid); renderPosts() },
     "f-replies-hide": el => { st.openRep.delete(el.dataset.cid); if (st.replying === `c:${el.dataset.pid || ""}:${el.dataset.cid}`) st.replying = null; renderPosts() },
+    "f-reactors": el => openReactors(el.dataset.pid, el.dataset.tid),
+    "f-viewers": el => openViewers(el.dataset.pid),
     "f-thread": el => openThread(el.dataset.pid, el.dataset.focus === "1"),
     "f-thread-close": () => closeThread(),
     "f-comment": el => { st.openCm.add(el.dataset.pid); renderPosts(); $(`textarea[data-ck="${CSS.escape("c:" + el.dataset.pid)}"]`)?.focus() },

@@ -160,11 +160,26 @@ const withVotes = wp(poll(), { a1: { p1: { jan: "o0", adm2: "o1" } } })
 t("autor smaže hlasy spolu s příspěvkem", "me", { op: "update", path: "", value: { "chat/feed/posts/a1/p1": null, "chat/feed/votes/a1/p1": null, "chat/feed/comments/a1/p1": null, "chat/feed/reactions/a1/p1": null, "chat/feed/meta/a1/posts": null } }, true, withVotes)
 t("cizí člen nesmaže hlasy ostatních", "host", { op: "set", path: "chat/feed/votes/a1/p1", value: null }, false, withVotes)
 
+// zobrazení příspěvků
+t("člen si zapíše zobrazení", "jan", { op: "set", path: "chat/feed/views/a1/p1/jan", value: SV }, true)
+t("host si zapíše zobrazení", "host", { op: "set", path: "chat/feed/views/a1/p1/host", value: SV }, true)
+t("zobrazení pod cizím jménem", "jan", { op: "set", path: "chat/feed/views/a1/p1/me", value: SV }, false)
+t("zobrazení s vymyšleným časem", "jan", { op: "set", path: "chat/feed/views/a1/p1/jan", value: 5 }, false)
+t("zobrazení neexistujícího příspěvku", "jan", { op: "set", path: "chat/feed/views/a1/zzz/jan", value: SV }, false)
+const withView = { ...root, chat: { ...root.chat, feed: { ...root.chat.feed, views: { a1: { p1: { jan: 5, adm2: 6 } } } } } }
+t("zobrazení nejde přepsat", "jan", { op: "set", path: "chat/feed/views/a1/p1/jan", value: SV }, false, withView)
+t("zobrazení nejde smazat", "jan", { op: "set", path: "chat/feed/views/a1/p1/jan", value: null }, false, withView)
+t("autor smaže zobrazení spolu s příspěvkem", "me", { op: "set", path: "chat/feed/views/a1/p1", value: null }, true, withView)
+t("cizí člen nesmaže zobrazení", "jan", { op: "set", path: "chat/feed/views/a1/p1", value: null }, false, withView)
+t("nečlen nezapíše zobrazení", "out", { op: "set", path: "chat/feed/views/a1/p1/out", value: SV }, false)
+
 // čtení
 const rd = (name, uid, path, want) => { const ok = authorize(rules, root, { uid, token: { email: em[uid] } }, path, null, "read") === want; console.log((ok ? "OK   " : "FAIL ") + name); if (!ok) fails++ }
 rd("člen čte zeď", "me", "chat/feed/posts/a1", true)
 rd("host čte zeď", "host", "chat/feed/posts/a1", true)
 rd("host čte komentáře", "host", "chat/feed/comments/a1", true)
 rd("cizí (nečlen) nečte", "out", "chat/feed/posts/a1", false)
+rd("člen čte zobrazení", "me", "chat/feed/views/a1/p1", true)
+rd("host čte zobrazení", "host", "chat/feed/views/a1/p1", true)
 rd("cizí oznámení nečtu", "me", "chat/inbox/jan", false)
 console.log(fails ? `\n${fails} selhalo` : "\nVše v pořádku"); process.exit(fails ? 1 : 0)

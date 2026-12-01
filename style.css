@@ -940,3 +940,22 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 }
 @media (prefers-reduced-motion: reduce) { .fs-card, .fs-backdrop { transition: none; } }
 @media (min-width: 769px) { .fsheet { display: none !important; } }
+
+/* Počty pod příspěvkem (reakce, komentáře, zobrazení) a seznamy uživatelů */
+.fp-stats { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 2px 50px; min-height: 32px; color: var(--muted); font-size: 13px; }
+.fp-rx, .fc-rx { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); border-radius: var(--r-ctl); }
+.fp-rx { padding: 4px 2px; font-size: 14px; }
+.fc-rx { min-height: 34px; padding: 0 8px; font-size: 13px; }
+.fp-rx:hover b, .fc-rx:hover b, .fp-count:hover { text-decoration: underline; }
+.fp-emo { font-size: 15px; letter-spacing: -2px; }
+.fp-rx b, .fc-rx b { font-weight: 500; }
+.fp-meta { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; }
+.fp-count { padding: 4px 2px; color: var(--muted); font-size: inherit; border-radius: var(--r-ctl); }
+@media (max-width: 768px) { .fp-stats { padding-left: 2px; font-size: 14px; } .fp-meta { gap: 14px; } }
+.ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ul-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; }
+.ul-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ul-emo { flex: none; font-size: 20px; line-height: 24px; letter-spacing: 2px; }
+.rx-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 10px; margin: 0 -2px; }
+.rx-tab { flex: none; min-height: 32px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); color: var(--text); font-size: 14px; font-weight: 600; }
+.rx-tab.on { background: var(--accent); color: var(--on-accent); }

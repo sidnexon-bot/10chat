@@ -228,6 +228,19 @@ const chat = {
         }
       }
     },
+    // zobrazení příspěvků: views/{akce}/{příspěvek}/{uid} = čas prvního zobrazení; zapisuje si ho každý člen (i host) jen za sebe a jen jednou
+    views: {
+      $aid: {
+        ".read": M, ".validate": AID,
+        $pid: {
+          ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor})`,
+          $uid: {
+            ".write": `${M} && $uid === auth.uid && !data.exists() && root.child('chat/feed/posts').child($aid).child($pid).exists()`,
+            ".validate": "newData.isNumber() && newData.val() === now"
+          }
+        }
+      }
+    },
     reads: { $uid: { ".read": `${M} && auth.uid === $uid`, ".write": `${M} && auth.uid === $uid`, $aid: { ".validate": num } } }
   },
   reactions: {

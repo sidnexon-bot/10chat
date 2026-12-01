@@ -506,6 +506,19 @@
             }
           }
         },
+        "views": {
+          "$aid": {
+            ".read": "auth != null && root.child('membersByUid').child(auth.uid).exists()",
+            ".validate": "$aid.matches(/^[A-Za-z0-9_-]{1,64}$/)",
+            "$pid": {
+              ".write": "auth != null && root.child('membersByUid').child(auth.uid).exists() && root.child('rolesByUid').child(auth.uid).val() !== 'GUEST' && !newData.exists() && ((root.child('rolesByUid').child(auth.uid).val() === 'ADMIN' || root.child('rolesByUid').child(auth.uid).val() === 'Owner') || root.child('chat/feed/posts').child($aid).child($pid).child('uid').val() === auth.uid)",
+              "$uid": {
+                ".write": "auth != null && root.child('membersByUid').child(auth.uid).exists() && $uid === auth.uid && !data.exists() && root.child('chat/feed/posts').child($aid).child($pid).exists()",
+                ".validate": "newData.isNumber() && newData.val() === now"
+              }
+            }
+          }
+        },
         "reads": {
           "$uid": {
             ".read": "auth != null && root.child('membersByUid').child(auth.uid).exists() && auth.uid === $uid",
