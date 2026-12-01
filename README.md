@@ -5,8 +5,9 @@ Chat skupiny 10men. Stejná databáze (Firebase `base-39f52`, RTDB uzel `/chat`)
 Statická aplikace bez sestavování (HTML + ES moduly), hostuje se přes GitHub Pages: https://sidnexon-bot.github.io/10chat/
 
 ## Co umí
-- **Kanály** s přístupem podle role (Vlastník, Správce, Umělecký vedoucí, Člen, Host = jen čtení); kanály zakládá a upravuje správce.
-- **Vlákna**: samostatná témata v kanálu i vlákno z konkrétní zprávy, sledování vlákna, uzavření.
+- **Kanály** s přístupem po rolích (Vlastník, Správce, Umělecký vedoucí, Člen, Host i vlastní role) a výjimkami pro osoby: kdo nevidí, kdo jen čte, kdo píše; kanály zakládá, upravuje a maže správce. Vlastní role spravuje správce v Nastavení.
+- **Vlákna**: samostatná témata v kanálu i vlákno z konkrétní zprávy, volitelně s vlastním přístupem, sledování vlákna, uzavření, smazání.
+- **Potvrzení o doručení**: dvě fajfky (doručeno, zobrazeno) a po swipe doleva informace, kdo zprávu dostal a viděl a kdy.
 - **Zprávy**: odpověď s citací, úprava, smazání, reakce, připnutí, formátování (**tučně**, *kurzíva*, `kód`, citace, odkazy, náhled obrázků), hledání.
 - **Odkazy a sdílení**: „Kopírovat odkaz na zprávu“ (`#/místnost/zpráva`), vložený odkaz se zobrazí jako čip, „Sdílet do…“ pošle kartu zprávy nebo vlákna do jiného kanálu či vlákna.
 - **Přílohy, GIFy, samolepky**: až 6 souborů na zprávu (obrázky, PDF, Office, text, zvuk, video, ZIP; do 8 MB), přetažení nebo vložení ze schránky, náhled obrázků; samolepky (vestavěné i vlastní sdílené) a GIFy z Giphy.

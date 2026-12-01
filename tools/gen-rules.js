@@ -7,14 +7,24 @@ const M = "auth != null && root.child('membersByUid').child(auth.uid).exists()"
 const ROLE = "root.child('rolesByUid').child(auth.uid).val()"
 const MOD = `(${ROLE} === 'ADMIN' || ${ROLE} === 'Owner')`
 const UNKNOWN_ROLE = `(${ROLE} !== 'GUEST' && ${ROLE} !== 'ART' && ${ROLE} !== 'ADMIN' && ${ROLE} !== 'Owner')`
-// přístup do kanálu cidExpr: správce vždy; jinak role musí být v roles kanálu; neznámá role se bere jako MEMBER
-const access = cidExpr => {
-  const ch = `root.child('chat/rooms').child(${cidExpr})`
-  return `(${MOD} || ${ch}.child('roles').child(${ROLE}).val() === true || (${UNKNOWN_ROLE} && ${ch}.child('roles/MEMBER').val() === true))`
+// Přístup do místnosti. Přístup nese kanál, vlákno s vlastním nastavením (own === true) nese svůj. Úrovně:
+//   roles/{role}: true (starší zápis: čtení i psaní, host jen čtení), 'w' (čtení a psaní), 'r' (jen čtení)
+//   acc/{uid}: 'w' | 'r' | 'x' (výjimka pro osobu, 'x' = nevidí; role vlastní skupiny se do acc rozepisují při uložení)
+// Správce a vlastník vidí a píšou vždy. Neznámá role se bere jako MEMBER.
+const nodeOf = rid => `(root.child('chat/rooms').child(${rid}).child('own').val() === true ? ${rid} : root.child('chat/rooms').child(${rid}).child('cid').val())`
+const levels = key => {
+  const ch = `root.child('chat/rooms').child(${key})`
+  const U = `${ch}.child('acc').child(auth.uid).val()`, RV = `${ch}.child('roles').child(${ROLE}).val()`, MV = `${ch}.child('roles/MEMBER').val()`
+  const okR = v => `(${v} === true || ${v} === 'r' || ${v} === 'w')`
+  const okW = v => `(${v} === 'w' || (${v} === true && ${ROLE} !== 'GUEST'))`
+  return {
+    read: `(${MOD} || (${U} !== 'x' && (${U} === 'r' || ${U} === 'w' || ${okR(RV)} || (${UNKNOWN_ROLE} && ${okR(MV)}))))`,
+    write: `(${MOD} || (${U} !== 'x' && (${U} === 'w' || (${U} !== 'r' && (${okW(RV)} || (${UNKNOWN_ROLE} && ${okW(MV)}))))))`
+  }
 }
 const cidOf = rid => `root.child('chat/rooms').child(${rid}).child('cid').val()`
-const canRead = rid => `${M} && ${access(cidOf(rid))}`
-const canWrite = rid => `${canRead(rid)} && ${ROLE} !== 'GUEST'`
+const canRead = rid => `${M} && ${levels(nodeOf(rid)).read}`
+const canWrite = rid => `${M} && ${levels(nodeOf(rid)).write}`
 const str = (max, min = 1) => `newData.isString() && newData.val().length >= ${min} && newData.val().length <= ${max}`
 const num = "newData.isNumber()"
 // přílohy a samolepky smí ukazovat jen na naše úložiště, GIFy jen na CDN Giphy (žádné cizí obrázky, které by prozradily IP členů)
@@ -75,15 +85,32 @@ const chat = {
       $other: { ".validate": false }
     }
   },
+  // vlastní role (skupiny členů) pro přístup do kanálů a vláken; spravuje je správce
+  roles: {
+    ".read": M,
+    $id: {
+      ".write": `${M} && ${MOD}`,
+      ".validate": "$id.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['name'])",
+      name: { ".validate": str(40) },
+      color: { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)" },
+      createdAt: { ".validate": num },
+      $other: { ".validate": false }
+    }
+  },
+  roleUsers: { ".read": M, $id: { ".write": `${M} && ${MOD}`, $uid: { ".validate": "newData.val() === true" } } },
   rooms: {
     ".read": M,
     $rid: {
       ".validate": "$rid.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['type', 'cid', 'name']) && (newData.child('type').val() === 'channel' || newData.child('type').val() === 'thread') && newData.child('type').val() === (data.exists() ? data.child('type').val() : newData.child('type').val()) && newData.child('cid').val() === (data.exists() ? data.child('cid').val() : newData.child('cid').val())",
-      ".write": `${M} && ((!data.exists() && newData.child('type').val() === 'channel' && newData.child('cid').val() === $rid && ${MOD}) || (!data.exists() && newData.child('type').val() === 'thread' && newData.child('createdBy').val() === auth.uid && root.child('chat/rooms').child(newData.child('cid').val()).child('type').val() === 'channel' && ${M} && ${ROLE} !== 'GUEST' && ${access("newData.child('cid').val()")}) || (data.exists() && (${MOD} || data.child('createdBy').val() === auth.uid)))`,
+      ".write": `${M} && ((!data.exists() && newData.child('type').val() === 'channel' && newData.child('cid').val() === $rid && ${MOD}) || (!data.exists() && newData.child('type').val() === 'thread' && newData.child('createdBy').val() === auth.uid && root.child('chat/rooms').child(newData.child('cid').val()).child('type').val() === 'channel' && ${M} && ${ROLE} !== 'GUEST' && ${levels("newData.child('cid').val()").write}) || (data.exists() && (${MOD} || data.child('createdBy').val() === auth.uid)))`,
       type: {}, cid: {},
       name: { ".validate": str(60) },
       topic: { ".validate": str(120, 0) },
-      roles: { $r: { ".validate": "newData.isBoolean()" } },
+      roles: { $r: { ".validate": "newData.val() === true || newData.val() === 'r' || newData.val() === 'w'" } },
+      own: { ".validate": "newData.isBoolean()" },
+      acc: { $u: { ".validate": "newData.val() === 'r' || newData.val() === 'w' || newData.val() === 'x'" } },
+      uacc: { $u: { ".validate": "newData.val() === 'r' || newData.val() === 'w' || newData.val() === 'x'" } },
+      croles: { $c: { ".validate": "newData.val() === 'r' || newData.val() === 'w'" } },
       order: { ".validate": num },
       createdBy: { ".validate": "newData.isString()" },
       createdAt: { ".validate": num },
@@ -100,6 +127,8 @@ const chat = {
   messages: {
     $rid: {
       ".read": canRead("$rid"),
+      // celou konverzaci smaže správce (mazání kanálu nebo vlákna)
+      ".write": `${M} && !newData.exists() && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`,
       $mid: {
         ".write": `${canWrite("$rid")} && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD})))`,
         ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('ref').exists() || newData.child('att').exists() || newData.child('gif').exists() || newData.child('st').exists())",
@@ -246,6 +275,7 @@ const chat = {
   reactions: {
     $rid: {
       ".read": canRead("$rid"),
+      ".write": `${M} && !newData.exists() && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`,
       // celou skupinu reakcí smí smazat jen spolu se zprávou její autor nebo správce (smazání zprávy to dělá v jedné dávce)
       $mid: { ".write": `${canWrite("$rid")} && !newData.exists() && (${MOD} || ${msgAuthor})`, $emoji: { ".validate": "$emoji.length <= 16", $uid: { ".write": `${canWrite("$rid")} && $uid === auth.uid`, ".validate": "newData.val() === true" } } }
     }
@@ -253,11 +283,31 @@ const chat = {
   pins: {
     $rid: {
       ".read": canRead("$rid"),
+      ".write": `${M} && !newData.exists() && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`,
       $mid: { ".write": `${canWrite("$rid")} && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid || (!newData.exists() && ${msgAuthor}))`, ".validate": num }
     }
   },
+  // potvrzení o doručení a zobrazení: receipts/{místnost}/{zpráva}/{uid} = { d: doručeno, r: zobrazeno } (jen příjemce za sebe a jen jednou);
+  // delivered/{místnost}/{uid} = čas, od kterého má člen doručené všechny zprávy (zapíše se, i když místnost nemá otevřenou)
+  receipts: {
+    $rid: {
+      ".read": canRead("$rid"),
+      ".write": `${M} && !newData.exists() && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`,
+      $mid: {
+        ".write": `${M} && !newData.exists() && (${MOD} || ${msgAuthor})`,
+        $uid: {
+          ".write": `${canRead("$rid")} && $uid === auth.uid && root.child('chat/messages').child($rid).child($mid).exists() && root.child('chat/messages').child($rid).child($mid).child('uid').val() !== auth.uid`,
+          ".validate": "newData.hasChildren(['d'])",
+          d: { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
+          r: { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
+          $other: { ".validate": false }
+        }
+      }
+    }
+  },
+  delivered: { $rid: { ".read": canRead("$rid"), ".write": `${M} && !newData.exists() && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`, $uid: { ".write": `${canRead("$rid")} && $uid === auth.uid`, ".validate": "newData.isNumber() && newData.val() === now" } } },
   typing: { $rid: { ".read": canRead("$rid"), $uid: { ".write": `${canWrite("$rid")} && $uid === auth.uid`, ".validate": num } } },
-  followers: { $rid: { ".read": canRead("$rid"), $uid: { ".write": `${canWrite("$rid")} && $uid === auth.uid`, ".validate": "newData.val() === true" } } },
+  followers: { $rid: { ".read": canRead("$rid"), ".write": `${M} && !newData.exists() && (${MOD} || root.child('chat/rooms').child($rid).child('createdBy').val() === auth.uid)`, $uid: { ".write": `${canWrite("$rid")} && $uid === auth.uid`, ".validate": "newData.val() === true" } } },
   follows: { $uid: { ".read": `${M} && auth.uid === $uid`, ".write": `${M} && auth.uid === $uid`, $rid: { ".validate": "newData.val() === true" } } },
   reads: { $uid: { ".read": `${M} && auth.uid === $uid`, ".write": `${M} && auth.uid === $uid`, $rid: { ".validate": num } } },
   prefs: {

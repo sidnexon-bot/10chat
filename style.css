@@ -962,3 +962,118 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fp-rx.zero { cursor: default; padding: 4px 2px; }
 .fp-rx.zero:hover { text-decoration: none; }
 @media (max-width: 480px) { .fp-stats { font-size: 13px; gap: 8px; } .fp-rx { font-size: 13px; } .fp-meta { gap: 10px; } }
+
+/* Přístup do kanálů a vláken, správa rolí */
+.fld.acc { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fld.acc > legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.acc-grp { display: flex; flex-direction: column; gap: 6px; }
+.acc-grp h4 { margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.acc-row { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.acc-l { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-l small { color: var(--muted); font-size: 12px; }
+.acc-fixed { color: var(--muted); font-size: 13px; }
+.acc-row select, .acc-add { min-height: 34px; padding: 0 28px 0 12px; border: 0; border-radius: var(--r-ctl); background: var(--fill); color: var(--text); font-size: 16px; max-width: 55%; }
+.acc-add { max-width: 100%; width: 100%; margin-top: 4px; }
+.acc-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.acc-dot.lg { width: 14px; height: 14px; }
+.acc-hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 18px; }
+.role-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
+.role-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.role-t small { color: var(--muted); font-size: 12px; }
+.swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .6); }
+.swatch.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+#r-users { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+#r-users .chk small { margin-left: 8px; color: var(--muted); font-size: 12px; }
+@media (min-width: 769px) { .acc-row select, .acc-add { font-size: 14px; } }
+
+/* ── Chat jako Messenger: bublina, seskupené zprávy, avatar u poslední ve skupině, dvě fajfky, swipe ── */
+.msg { touch-action: pan-y; padding: 1px 12px; }
+.msg:not(.compact) { margin-top: 10px; }
+.msg-av { width: 28px; align-self: flex-end; }
+.msg-main { max-width: min(80%, 620px); }
+.bubble { padding: 7px 12px 6px; border-radius: 18px; background: var(--fill); box-shadow: none; color: var(--text); }
+.msg.mine .bubble { background: var(--accent); color: var(--on-accent); }
+.msg:not(.mine).cont-prev .bubble { border-top-left-radius: 6px; }
+.msg:not(.mine).cont-next .bubble { border-bottom-left-radius: 6px; }
+.msg.mine.cont-prev .bubble { border-top-right-radius: 6px; }
+.msg.mine.cont-next .bubble { border-bottom-right-radius: 6px; }
+.msg:not(.mine):not(.compact) .bubble, .msg.mine:not(.compact) .bubble { border-top-left-radius: 18px; border-top-right-radius: 18px; }
+.msg:not(.mine):not(.compact) .bubble { border-top-left-radius: 18px; }
+.msg:not(.mine).cont-next .bubble { border-bottom-left-radius: 6px; }
+.msg.mine.cont-next .bubble { border-bottom-right-radius: 6px; }
+.msg.compact { margin-top: 0; }
+.msg.mine .msg-text a, .msg.mine .msg-name { color: inherit; }
+.msg.mine .msg-text a { text-decoration: underline; }
+.msg.mine .mention, .msg.mine .ilink { background: rgba(255, 255, 255, .22); color: inherit; }
+.msg.mine .msg-text code, .msg.mine .msg-text pre.code { background: rgba(255, 255, 255, .2); color: inherit; }
+.msg.mine .msg-text blockquote { border-left-color: rgba(255, 255, 255, .5); color: inherit; opacity: .9; }
+.msg.mine .msg-quote { background: rgba(255, 255, 255, .18); border-left-color: rgba(255, 255, 255, .85); }
+.msg.mine .msg-quote b, .msg.mine .msg-quote span { color: inherit; }
+.msg.mine .edited, .msg.mine .msg-foot, .msg.mine .pinned { color: rgba(255, 255, 255, .78); }
+.msg.mine .pinned { color: inherit; }
+.msg-foot { margin: 4px 0 0 10px; gap: 4px; }
+.msg-foot time { display: none; }
+.msg.sticker-only .bubble { background: transparent; }
+.ticks { display: inline-grid; place-items: center; width: 18px; height: 14px; padding: 0; color: rgba(255, 255, 255, .7); }
+.ticks .ic { width: 16px; height: 16px; stroke-width: 2; }
+.ticks.read { color: #8be9ff; }
+.msg:not(.mine) .ticks { display: none; }
+/* swipe: obsah se posune doleva a odkryje čas a tlačítko Info */
+.msg > .msg-av, .msg > .msg-main { transform: translateX(var(--sw, 0px)); transition: transform var(--m-base) var(--ios); }
+.msg.swiping > .msg-av, .msg.swiping > .msg-main { transition: none; }
+.msg.swiping, .msg.swiped { overflow: hidden; }
+.msg-peek { position: absolute; top: 0; bottom: 0; right: 0; width: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); font-size: 12px; line-height: 16px; opacity: 0; pointer-events: none; transition: opacity var(--m-base) ease; }
+.msg.swiping .msg-peek, .msg.swiped .msg-peek { opacity: 1; }
+.msg.swiped .msg-peek { pointer-events: auto; }
+.msg-peek .ticks { color: var(--muted); }
+.msg-peek .ticks.read { color: var(--accent); }
+.peek-info { padding: 2px 10px; border-radius: var(--r-pill); background: var(--fill); color: var(--text); font-size: 12px; font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .msg-peek { display: none; } }
+.ul-time { flex: none; color: var(--muted); font-size: 12px; }
+.mi-sent { display: flex; flex-direction: column; gap: 2px; padding: 0 0 8px; }
+.mi-sent span { color: var(--muted); font-size: 13px; }
+.mi-h { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.mi-h .ic { width: 16px; height: 16px; }
+/* fajfky na konci posledního řádku textu (jako ve WhatsAppu) */
+.bubble > .msg-text { display: inline; }
+.bubble > .msg-foot { float: none; display: inline-flex; vertical-align: -3px; margin: 0 0 0 8px; }
+.bubble::after { display: none; }
+
+/* ── Messenger podrobněji: jméno nad bublinou, odpověď jako bledá bublina nad zprávou, reakce na rohu, fajfky pod poslední bublinou ── */
+.msg-head { padding: 0 14px 2px; }
+.msg-name { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--muted); }
+.bwrap { position: relative; max-width: 100%; }
+.bwrap.has-rx { margin-bottom: 12px; }
+.bubble { padding: 8px 14px; border-radius: 20px; }
+.bubble > .msg-text { display: block; }
+.msg:not(.mine).cont-prev .bubble { border-top-left-radius: 6px; }
+.msg:not(.mine).cont-next .bubble { border-bottom-left-radius: 6px; }
+.msg.mine.cont-prev .bubble { border-top-right-radius: 6px; }
+.msg.mine.cont-next .bubble { border-bottom-right-radius: 6px; }
+.reply-line { display: flex; align-items: center; gap: 6px; padding: 0 14px 4px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.reply-line .ic { width: 14px; height: 14px; flex: none; }
+.msg.mine .reply-line { align-self: flex-end; }
+.msg-quote { position: relative; z-index: 0; display: block; width: auto; max-width: 100%; min-width: 0; margin: 0 0 -12px; padding: 8px 14px 18px; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--fill) 55%, transparent); color: var(--muted); text-align: left; font-size: 14px; line-height: 20px; }
+.msg-quote span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); }
+.msg.mine .msg-quote { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.msg.mine .msg-quote span { color: var(--muted); }
+.msg.has-reply .bwrap { position: relative; z-index: 1; }
+.msg.has-reply .bubble { border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.reacts { position: absolute; bottom: -12px; right: 10px; margin: 0; display: inline-flex; flex-wrap: nowrap; gap: 6px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--bg); box-shadow: 0 0 0 2px var(--bg), 0 1px 4px rgba(0, 0, 0, .2); z-index: 2; }
+.msg.mine .reacts { right: auto; left: 10px; justify-content: flex-start; }
+.reacts .react { min-height: 22px; padding: 0; background: transparent; box-shadow: none; gap: 3px; font-size: 14px; }
+.reacts .react.mine b { color: var(--accent); }
+.reacts .react.add { display: none; }
+.msg-meta { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 2px 6px 0; color: var(--muted); font-size: 11px; line-height: 14px; }
+.msg:not(.mine) .msg-meta { justify-content: flex-start; padding-left: 14px; }
+.msg-meta .ticks { width: 20px; height: 14px; color: var(--muted); }
+.msg-meta .ticks.read { color: var(--accent); }
+.msg-meta .pinned { color: var(--accent); }
+.day { gap: 0; margin: 18px 16px 8px; justify-content: center; }
+.day::before, .day::after { display: none; }
+.day span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.msg.mine .msg-text a, .msg.mine .msg-text { color: inherit; }
+.msg.mine .att-file { background: rgba(255, 255, 255, .18); color: inherit; box-shadow: none; }
+.msg.mine .att-file small, .msg.mine .att-name, .msg.mine .att-name small, .msg.mine .att-media > .att-name { color: rgba(255, 255, 255, .88); }
+.msg.mine .att-file .ic { color: inherit; }

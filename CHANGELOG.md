@@ -2,6 +2,17 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.0.0 (1. 12. 2026)
+Kanály a vlákna: přístup, role, mazání, Messenger a potvrzení o doručení.
+- **Přístup do kanálů a vláken.** Při zakládání i úpravě se nastaví, kdo místnost nevidí, kdo ji jen čte a kdo v ní píše: podle rolí (vestavěné Umělecký vedoucí, Člen, Host i vlastní) a výjimkami pro osoby (včetně „Nevidí“). Správce a vlastník mají přístup vždy. Vlákno může mít vlastní přístup (jinak platí kanálu), nastavuje se při zakládání i později v nabídce ··· (Přístup k vláknu). V místnosti jen ke čtení je místo pole zpráv upozornění. Nevidí-li člen vlákno, nezobrazí se mu ani v postranním panelu.
+- **Správa rolí** (Nastavení, Správa, jen správce): vytvoření vlastní role s názvem, barvou a členy, úprava a smazání. Změna členů role se promítne do všech kanálů a vláken, které roli používají.
+- **Mazání.** Kanál i vlákno jde nově smazat (nabídka ···, Smazat; kanál se všemi vlákny, zprávy, reakce, připnutí a soubory zmizí), vedle archivace.
+- **Vzhled jako Messenger.** Vlastní zprávy jsou v barevných bublinách vpravo, cizí v šedých vlevo, souvislé zprávy jednoho autora se spojují do skupiny a avatar je jen u poslední zprávy skupiny. V bublině je jen samotná zpráva: jméno autora je nad ní, u odpovědi je nad bublinou řádek „Jméno odpověděl(a) Jménu“ a bledá bublina s citací původní zprávy, reakce sedí na rohu bubliny, připnutí a „upraveno“ jsou pod ní. Oddělovač dne je jen centrovaný popisek.
+- **Dvě fajfky** jsou pod poslední bublinou vlastní skupiny zpráv: jedna odesláno, dvě šedé doručeno všem příjemcům, dvě modré zobrazeno všem. Příjemci jsou členové s přístupem do místnosti, kteří chat už otevřeli.
+- **Swipe doleva** (telefon) odkryje u zprávy čas a tlačítko Info; Info (na počítači nabídka zprávy „Informace o zprávě“ nebo klepnutí na fajfky) ukáže, kdy byla odeslána, kdo ji dostal a kdo ji viděl a kdy.
+- Feed zůstává beze změny: píšou v něm všichni členové (host jen čte) a vidí ho všichni.
+Pravidla databáze: `roles`, `roleUsers`, přístup v `rooms` (`roles` s hodnotami true / 'r' / 'w', `acc`, `uacc`, `croles`, `own`), hromadné mazání místnosti, `receipts` a `delivered`. Vyžaduje nasazení pravidel před nahráním klienta. Známé omezení: název a poslední zpráva (náhled) místnosti zůstávají čitelné pro všechny členy v databázi (aplikace je skrývá); obsah zpráv je chráněn.
+
 ## 1.8.1 (1. 12. 2026)
 Feed: řádek s počty pod příspěvkem je vidět vždy, i s nulami (na telefonu chyběl počet zobrazení, dokud příspěvek nikdo neviděl). Vlevo „N lajků“ (klepnutí otevře seznam, kdo reagoval, s emoji), vpravo „N komentářů“ a „N zobrazení“. Beze změny dat a pravidel, nasazuje se jen klient.
 

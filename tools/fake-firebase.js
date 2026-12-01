@@ -4,7 +4,7 @@ exports.AUTH = `
 export const getAuth = () => ({})
 export class GoogleAuthProvider {}
 export const signInWithPopup = async () => {}, signInWithRedirect = async () => {}, getRedirectResult = async () => null, signOut = async () => {}
-export const onAuthStateChanged = (a, cb) => { setTimeout(() => cb({ uid: "uid_me", email: "zdenek@10men.cz", displayName: "Zdenek", getIdToken: async () => "tok" }), 0); return () => {} }`
+export const onAuthStateChanged = (a, cb) => { setTimeout(() => { const id = localStorage.getItem("__uid") || "uid_me", sd = JSON.parse(localStorage.getItem("__seed") || "{}"); cb({ uid: id, email: sd.chat?.users?.[id]?.email || "zdenek@10men.cz", displayName: id, getIdToken: async () => "tok" }) }, 0); return () => {} }`
 exports.DB = `
 const tree = globalThis.__tree = JSON.parse(localStorage.getItem("__seed") || "{}")
 const log = globalThis.__mockLog = []
@@ -34,7 +34,7 @@ const child = (kind, q, cb) => { let prev = null; const l = { run() { const cur 
 export const onChildAdded = (q, cb) => child("added", q, cb), onChildChanged = (q, cb) => child("changed", q, cb), onChildRemoved = (q, cb) => child("removed", q, cb)
 let n = 0
 export const push = r => ref(null, r.path + "/" + "k" + Date.now().toString(36) + String(++n).padStart(4, "0"))
-const w = (op, path, value) => { log.push({ uid: "uid_me", op, path, value: clone(value) }) }
+const w = (op, path, value) => { log.push({ uid: localStorage.getItem("__uid") || "uid_me", op, path, value: clone(value) }) }
 export const set = async (r, v) => { w("set", r.path, v); setAt(r.path, sv(v, getAt(tree, r.path))); notify() }
 export const remove = async r => { w("set", r.path, null); setAt(r.path, null); notify() }
 export const update = async (r, obj) => { w("update", r.path, obj); for (const [k, v] of Object.entries(obj)) { const p = r.path ? r.path + "/" + k : k; setAt(p, sv(v, getAt(tree, p))) } notify() }
