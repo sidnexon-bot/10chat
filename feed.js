@@ -249,15 +249,15 @@ export function createFeed(h) {
   const viewersOf = pid => Object.keys(st.views[pid] || {})
   function rxButton(pid, tid, cls, word) {
     const t = reactTotals(pid, tid), users = rxUsers(pid, tid).size; if (!users) return ""
-    return `<button class="${cls}" data-act="f-reactors" data-pid="${esc(pid)}" data-tid="${esc(tid)}" aria-label="Kdo reagoval: ${users}"><span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${users}${word ? " " + plural(users, "lajk", "lajky", "lajků") : ""}</b></button>`
+    return `<button class="${cls}" data-act="f-reactors" data-pid="${esc(pid)}" data-tid="${esc(tid)}" aria-label="Kdo reagoval: ${users}"><span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${users}${word ? " " + plural(users, "reakce", "reakce", "reakcí") : ""}</b></button>`
   }
-  // řádek s počty se ukazuje vždy, i s nulami: vlevo lajky (reakce), vpravo komentáře a zobrazení
+  // řádek s počty se ukazuje vždy, i s nulami: vlevo reakce, vpravo komentáře a zobrazení
   function statsRow(p, n) {
     const v = viewersOf(p.id).length, rx = rxButton(p.id, p.id, "fp-rx", true)
     const cmTxt = `${n} ${plural(n, "komentář", "komentáře", "komentářů")}`
     const cm = phone() || n ? `<button class="fp-count" data-act="${phone() ? "f-thread" : "f-expand"}" data-pid="${esc(p.id)}">${cmTxt}</button>` : `<span class="fp-count">${cmTxt}</span>`
     const vw = v ? `<button class="fp-count" data-act="f-viewers" data-pid="${esc(p.id)}">${v} zobrazení</button>` : `<span class="fp-count">0 zobrazení</span>`
-    return `<div class="fp-stats">${rx || `<span class="fp-rx zero">0 lajků</span>`}<span class="fp-meta">${cm}${vw}</span></div>`
+    return `<div class="fp-stats">${rx || `<span class="fp-rx zero">0 reakcí</span>`}<span class="fp-meta">${cm}${vw}</span></div>`
   }
   // řádek akcí pod příspěvkem na počítači: ikony Reagovat a Komentovat
   function actionRow(p) {
@@ -683,8 +683,12 @@ export function createFeed(h) {
   // ── Reakce, úpravy, mazání ──────────────────────────────────────
   async function react(pid, tid, emoji) {
     if (!h.canWrite()) return
-    const mine = !!reactOf(pid, tid)[emoji]?.[S.uid]
-    try { await F.set(R(`feed/reactions/${st.aid}/${pid}/${tid}/${emoji}/${S.uid}`), mine ? null : true) } catch (e) { h.fail(e, "Reakci se nepodařilo uložit") }
+    // jeden člen má na jeden příspěvek (komentář) jednu reakci: nová nahradí předchozí, stejná ji zruší
+    const cur = reactOf(pid, tid), mine = !!cur[emoji]?.[S.uid], base = `feed/reactions/${st.aid}/${pid}/${tid}`
+    const upd = {}
+    for (const [e, u] of Object.entries(cur)) if (u?.[S.uid]) upd[`${base}/${e}/${S.uid}`] = null
+    if (!mine) upd[`${base}/${emoji}/${S.uid}`] = true
+    try { await F.update(R(""), upd) } catch (e) { h.fail(e, "Reakci se nepodařilo uložit") }
   }
   const findItem = (pid, cid) => cid ? st.comments[pid]?.[cid] && { id: cid, ...st.comments[pid][cid] } : st.posts.get(pid)
   function menu(anchor, pid, cid) {

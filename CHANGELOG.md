@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.1.1 (1. 12. 2026)
+Feed: jedna reakce na příspěvek.
+- Člen má na jeden příspěvek (komentář) jednu reakci: nová emoji nahradí předchozí, stejná ji zruší. Dřív se reakce nabalovaly.
+- Ve Feedu se místo „lajků“ píše „reakce“ (0 reakcí, 1 reakce, 5 reakcí).
+Beze změny dat a pravidel, nasazuje se jen klient.
+
 ## 2.1.0 (1. 12. 2026)
 Zjednodušení chatu a Feedu.
 - **Pole pro zprávu** má místo „Napsat do #kanál“ jen „Aa“ (název místnosti zůstává ve čtečkách jako popisek pole).
