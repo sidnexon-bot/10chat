@@ -646,19 +646,19 @@ html.dark .toast { background: #f2f2f7; color: #111; }
 .chip.done { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
 .chip.idea { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
 .feed-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 12px calc(96px + var(--safe-b)); }
-.feed-col { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.feed-col { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
 .feed-load { display: grid; place-items: center; padding: 40px; }
 .feed-more { display: flex; justify-content: center; padding: 4px 0 12px; }
-.feed-comp { position: relative; padding: 12px; border-radius: var(--r-card); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 8px; }
+.feed-comp { position: relative; padding: 10px 4px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .feed-comp .tray, .fcomp .tray { margin: 0; }
-.feed-comp .comp { background: var(--bg); box-shadow: none; }
+.feed-comp .comp { background: var(--fill); box-shadow: none; }
 .feed-comp .comp:focus-within, .fcomp .comp:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
 .fcomp { position: relative; flex: 1; min-width: 0; }
 .fcomp .comp { background: var(--fill); box-shadow: none; padding: 2px 4px 2px 6px; }
 .fcomp .comp textarea { font-size: 16px; padding: 8px 4px; }   /* ≥16 px, jinak iOS při focusu přiblíží stránku */
 .fcomp .icon-btn:not(.send) { width: 32px; height: 32px; }
 .fcomp .ac, .feed-comp .ac { left: 0; right: 0; max-width: none; }
-.fpost { padding: 12px 14px 6px; border-radius: var(--r-card); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.fpost { padding: 14px 4px 4px; border-bottom: 1px solid var(--line); }   /* bez karty: příspěvek je plochý blok oddělený čárou, jako na Facebooku */
 .fpost.flash, .fc.flash { animation: flash 2.2s var(--ease); }
 .fp-head { display: flex; align-items: center; gap: 10px; }
 .fp-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
@@ -694,11 +694,14 @@ html.dark .toast { background: #f2f2f7; color: #111; }
 .fc-more { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; color: var(--muted); font-size: 13px; font-weight: 600; border-radius: var(--r-ctl); }
 .fc-more:hover { background: var(--hover); }
 .fc-more .ic { width: 14px; height: 14px; }
-.fc-replies { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-.fc.reply .av.sm { width: 24px; height: 24px; font-size: 10px; }
+.fc-replies { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 0 -22px; padding-left: 20px; border-left: 2px solid var(--line); }   /* větev vlákna: čára pod avatarem nadřazeného komentáře */
+.fc.d1 .av.sm, .fc.d2 .av.sm { width: 24px; height: 24px; font-size: 10px; }
+.fc.d1 > .fc-main > .fc-replies { margin-left: -20px; padding-left: 18px; }
+.fc-more .ic:last-child:not(:first-child) { transform: rotate(90deg); }   /* rozbalovací šipka dolů */
+.fc-more.less { font-weight: 500; font-size: 12px; padding-top: 2px; }
 .fc-new { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; }
 .fc-new .av { margin-top: 2px; }
-.fc-new.reply { margin-left: 0; }
+.fc-new.reply { margin-left: 0; margin-top: 8px; }
 .reacts.small .react { min-height: 22px; padding: 0 7px; font-size: 13px; }
 .f-edit { width: 100%; min-height: 120px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--fill); border: 0; outline: none; resize: vertical; line-height: 22px; }
 .f-edit:focus { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -808,3 +811,6 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
   .app[data-view="feed"] .feed[data-v="wall"] #feed-head { position: sticky; top: 0; z-index: 5; padding-top: calc(8px + var(--safe-t)); }
   .fpost, .fc { scroll-margin-top: calc(72px + var(--safe-t)); }
 }
+
+/* Jména ve Feedu jako na Facebooku: tučně v barvě textu */
+.fp-who .msg-name, .fc-bubble .msg-name { color: var(--text); font-weight: 700; }

@@ -195,7 +195,7 @@ export function createFeed(h) {
     if (!a) { el.innerHTML = st.ready ? `<div class="empty"><div class="empty-ic">${ic("calendar")}</div><h2>Akce nenalezena</h2><p>Tato akce už neexistuje, nebo je to zkouška (ty se ve Feedu nezobrazují).</p></div>` : ""; return }
     if (!st.loaded) { el.innerHTML = `<div class="feed-load"><div class="spinner"></div></div>`; return }
     const j = st.jump
-    if (j) { st.openCm.add(j.pid); const c = j.cid && st.comments[j.pid]?.[j.cid]; if (c?.parent) st.openRep.add(c.parent) }
+    if (j) { st.openCm.add(j.pid); if (j.cid) openChain(j.pid, st.comments[j.pid]?.[j.cid]?.parent) }
     const active = document.activeElement, ck = active?.dataset?.ck, pos = ck ? [active.selectionStart, active.selectionEnd] : null
     const posts = [...st.posts.values()].sort((x, y) => y.id < x.id ? -1 : 1)
     el.innerHTML = (posts.length ? posts.map(postHtml).join("") : `<div class="empty"><div class="empty-ic">${ic("feed")}</div><h2>Zeď je zatím prázdná</h2><p>${h.canWrite() ? "Napište první příspěvek: domluvte dopravu, sdílejte fotky nebo nápady k této akci." : "Zatím tu nikdo nic nenapsal."}</p></div>`) +
@@ -206,6 +206,17 @@ export function createFeed(h) {
     doJump()
   }
 
+  // čas jako na Facebooku: právě teď, před X m / h / d, od týdne datum
+  function relShort(ts) {
+    if (!ts) return "právě teď"
+    const d = Math.max(0, Date.now() - ts), m = Math.floor(d / 6e4)
+    if (m < 1) return "právě teď"
+    if (m < 60) return `před ${m} m`
+    if (m < 1440) return `před ${Math.floor(m / 60)} h`
+    if (m < 10080) return `před ${Math.floor(m / 1440)} d`
+    const x = new Date(ts); return `${x.getDate()}. ${x.getMonth() + 1}.` + (x.getFullYear() === new Date().getFullYear() ? "" : " " + x.getFullYear())
+  }
+  const fullTime = ts => ts ? new Date(ts).toLocaleString("cs-CZ", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : ""
   const roleChip = uid => { const r = h.roleOf(uid); return r === "ADMIN" || r === "Owner" || r === "ART" ? `<span class="role-chip">${r === "ART" ? "Umělecký vedoucí" : "Správce"}</span>` : "" }
   const mediaOf = m => M.attHtml(m.att) + M.gifHtml(m.gif)
   const textOf = m => m.text ? `<div class="msg-text">${renderText(m.text, h.textCtx())}</div>` : ""
@@ -233,7 +244,7 @@ export function createFeed(h) {
     const imgs = imgsOf(p)
     return `<article class="fpost" id="fp-${esc(p.id)}" data-pid="${esc(p.id)}" aria-label="Příspěvek od ${esc(h.nameOf(p.uid))}">
       <header class="fp-head"><button class="plain" data-act="profile" data-uid="${esc(p.uid)}" aria-label="Profil: ${esc(h.nameOf(p.uid))}">${h.avatar(p.uid)}</button>
-        <div class="fp-who"><button class="msg-name plain" data-act="profile" data-uid="${esc(p.uid)}">${esc(h.nameOf(p.uid))}</button>${roleChip(p.uid)}<small><time datetime="${p.ts ? new Date(p.ts).toISOString() : ""}">${esc(fmtRel(p.ts))}</time>${p.edited ? ' · <span class="edited">upraveno</span>' : ""}</small></div>
+        <div class="fp-who"><button class="msg-name plain" data-act="profile" data-uid="${esc(p.uid)}">${esc(h.nameOf(p.uid))}</button>${roleChip(p.uid)}<small><time datetime="${p.ts ? new Date(p.ts).toISOString() : ""}" title="${esc(fullTime(p.ts))}">${esc(relShort(p.ts))}</time>${p.edited ? ' · <span class="edited">upraveno</span>' : ""}</small></div>
         <button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button></header>
       <div class="fp-body">${textOf(p)}${mediaOf(p)}${imgs}</div>
       ${reactTotals(p.id, p.id).length || n ? `<div class="fp-stats">${reactChips(p.id, p.id)}${n ? `<button class="fp-count" data-act="f-expand" data-pid="${esc(p.id)}">${n} ${plural(n, "komentář", "komentáře", "komentářů")}</button>` : ""}</div>` : ""}
@@ -244,20 +255,28 @@ export function createFeed(h) {
         ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Komentář…")}</div>` : ""}
       </div></article>`
   }
-  function commentHtml(p, c, all, isReply) {
-    const replies = isReply ? [] : all.filter(r => r.parent === c.id)
+  // Vlákno komentářů je strom o třech úrovních (komentář → odpověď → odpověď na odpověď); odpověď na třetí úroveň se řadí vedle ní.
+  const MAX_DEPTH = 2
+  const kids = (all, id) => all.filter(r => r.parent === id)
+  const descendants = (all, id) => kids(all, id).flatMap(r => [r.id, ...descendants(all, r.id)])
+  const openChain = (pid, cid) => { for (let g = 0; cid && g < 5; g++) { st.openRep.add(cid); cid = st.comments[pid]?.[cid]?.parent } }
+  function commentHtml(p, c, all, depth = 0) {
+    const sub = depth < MAX_DEPTH ? kids(all, c.id) : []
+    const total = descendants(all, c.id).length
     const rkey = `c:${p.id}:${c.id}`
+    const replyTo = depth >= MAX_DEPTH ? c.parent : c.id
     const open = st.openRep.has(c.id) || st.replying === rkey
     const rt = reactTotals(p.id, c.id)
-    return `<div class="fc${isReply ? " reply" : ""}" id="fc-${esc(c.id)}" data-cid="${esc(c.id)}" data-pid="${esc(p.id)}">
+    const canW = h.canWrite()
+    return `<div class="fc d${depth}" id="fc-${esc(c.id)}" data-cid="${esc(c.id)}" data-pid="${esc(p.id)}">
       <button class="plain fc-av" data-act="profile" data-uid="${esc(c.uid)}" aria-label="Profil: ${esc(h.nameOf(c.uid))}">${h.avatar(c.uid, "sm")}</button>
       <div class="fc-main">
         <div class="fc-bubble"><button class="msg-name plain" data-act="profile" data-uid="${esc(c.uid)}">${esc(h.nameOf(c.uid))}</button>${roleChip(c.uid)}${textOf(c)}${mediaOf(c)}${imgsOf(c)}${rt.length ? reactChips(p.id, c.id, true) : ""}</div>
-        <div class="fc-meta">${h.canWrite() ? `<button class="fc-link${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}">Líbí se mi</button><button class="fc-link" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce"><span class="fc-lbl">Reagovat</span>${ic("smile")}</button><button class="fc-link" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(isReply ? c.parent : c.id)}" data-ru="${esc(c.uid)}">Odpovědět</button>` : ""}
-          <time>${esc(fmtRel(c.ts))}</time>${c.edited ? '<span class="edited">upraveno</span>' : ""}<button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
-        ${replies.length && !open ? `<button class="fc-more" data-act="f-replies" data-cid="${esc(c.id)}">${ic("reply")} ${replies.length} ${plural(replies.length, "odpověď", "odpovědi", "odpovědí")}</button>` : ""}
-        ${open ? `<div class="fc-replies">${replies.map(r => commentHtml(p, r, all, true)).join("")}</div>` : ""}
-        ${!isReply && st.replying === rkey ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Napsat odpověď…")}</div>` : ""}
+        <div class="fc-meta">${canW ? `<button class="fc-link${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}">Líbí se mi</button><button class="fc-link" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce"><span class="fc-lbl">Reagovat</span>${ic("smile")}</button><button class="fc-link" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(replyTo)}" data-ru="${esc(c.uid)}">Odpovědět</button>` : ""}
+          <time title="${esc(fullTime(c.ts))}">${esc(relShort(c.ts))}</time>${c.edited ? '<span class="edited">upraveno</span>' : ""}<button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
+        ${sub.length && !open ? `<button class="fc-more" data-act="f-replies" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="false">${ic("reply")} Zobrazit ${total} ${plural(total, "odpověď", "odpovědi", "odpovědí")}${ic("chevron")}</button>` : ""}
+        ${sub.length && open ? `<div class="fc-replies">${sub.map(r => commentHtml(p, r, all, depth + 1)).join("")}</div><button class="fc-more less" data-act="f-replies-hide" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="true">Skrýt odpovědi</button>` : ""}
+        ${canW && st.replying === rkey ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Napsat odpověď…")}</div>` : ""}
       </div></div>`
   }
 
@@ -442,7 +461,7 @@ export function createFeed(h) {
       if (st.replying === k) st.replying = null
       const ta = taOf(k); if (ta) { ta.value = ""; autosize(ta) }
       renderTray(k); renderPosts()
-      if (!isPost(k)) { st.openCm.add(pid); if (parent) st.openRep.add(parent); renderPosts() }
+      if (!isPost(k)) { st.openCm.add(pid); if (parent) openChain(pid, parent); renderPosts() }
     } catch (e) { c.busy = false; h.fail(e, isPost(k) ? "Příspěvek se nepodařilo odeslat" : "Komentář se nepodařilo odeslat"); return }
     c.busy = false
   }
@@ -480,7 +499,7 @@ export function createFeed(h) {
   }
   async function remove(pid, cid) {
     const it = findItem(pid, cid); if (!it) return
-    const replies = cid ? commentsOf(pid).filter(c => c.parent === cid) : []
+    const replies = cid ? descendants(commentsOf(pid), cid).map(id => ({ id })) : []
     const what = cid ? "komentář" : "příspěvek"
     const extra = cid ? (replies.length ? ` Zmizí i ${replies.length} ${plural(replies.length, "odpověď", "odpovědi", "odpovědí")} pod ním.` : "") : (commentsOf(pid).length ? " Zmizí i všechny komentáře pod ním." : "")
     if (!await h.confirmDialog(`Smazat ${what}?`, `Vrátit to nejde.${extra}`, "Smazat", true)) return
@@ -511,10 +530,11 @@ export function createFeed(h) {
     "f-menu": el => menu(el, el.dataset.pid, el.dataset.cid),
     "f-expand": el => { st.openCm.add(el.dataset.pid); renderPosts() },
     "f-replies": el => { st.openRep.add(el.dataset.cid); renderPosts() },
+    "f-replies-hide": el => { st.openRep.delete(el.dataset.cid); if (st.replying === `c:${el.dataset.pid || ""}:${el.dataset.cid}`) st.replying = null; renderPosts() },
     "f-comment": el => { $(`textarea[data-ck="${CSS.escape("c:" + el.dataset.pid)}"]`)?.focus() },
     "f-reply": el => {
       const { pid, cid, ru } = el.dataset, k = `c:${pid}:${cid}`
-      st.replying = k; st.openRep.add(cid); st.openCm.add(pid)
+      st.replying = k; openChain(pid, cid); st.openCm.add(pid)
       const c = comp(k); c.ru = ru
       if (!c.text && ru !== S.uid) { const l = "@" + h.nameOf(ru); st.labels.set(l, `<@${ru}>`); c.text = l + " " }
       renderPosts()

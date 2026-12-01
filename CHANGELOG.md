@@ -2,6 +2,10 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 1.4.0 (1. 12. 2026)
+Feed ve stylu Facebooku: příspěvky už nejsou karty, jsou to ploché bloky oddělené čárou. Nahoře avatar, tučné jméno a pod ním čas (právě teď, před X m, h, d, od týdne datum; celé datum a čas po najetí myší), pod tím obsah, počty reakcí a komentářů a řádek Líbí se mi, reakce, Komentovat. Komentáře jsou v bublinách s řádkem Líbí se mi, Reagovat, Odpovědět, čas. Vlákna odpovědí se větví na tři úrovně (komentář, odpověď, odpověď na odpověď) a rozbalují se nabídkou „Zobrazit N odpovědí“ u každého komentáře, s čárou větve pod avatarem a odkazem „Skrýt odpovědi“. Odpověď na třetí úroveň se řadí vedle ní. Smazání komentáře smaže celé vlákno pod ním.
+Pravidla databáze: povolena třetí úroveň odpovědí (`parent` může být i odpověď, čtvrtá úroveň ne) a vlákno pod komentářem smaže i autor původního komentáře. Vyžaduje nasazení pravidel před nahráním klienta.
+
 ## 1.3.2 (1. 12. 2026)
 Telefon: přirozený posun stránky. Seznam kanálů, Oznámení, Členové, seznam akcí a zeď Feedu se posouvají celým dokumentem (gumové okraje, klepnutí na stavový řádek vrátí nahoru, Safari schová lištu), záhlaví zdi zůstává nahoře. Rámeček s vnitřním posunem zůstává jen v konverzaci (seznam zpráv se drží dole a nad klávesnicí). Menší odsazení pod polem zprávy na iPhonu (bylo 12 px + celá spodní zóna, teď o 12 px méně).
 

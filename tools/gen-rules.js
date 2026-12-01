@@ -28,7 +28,9 @@ const AID = "$aid.matches(/^[A-Za-z0-9_-]{1,64}$/)"
 // příspěvek nebo komentář na zdi: zakládá člen (ne host) pod svým jménem, upravuje autor, maže autor nebo správce
 const feedWrite = `${M} && ${ROLE} !== 'GUEST' && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD})))`
 const parentAuthor = "(data.child('parent').exists() && root.child('chat/feed/comments').child($aid).child($pid).child(data.child('parent').val()).child('uid').val() === auth.uid)"
-const feedWriteC = `${M} && ${ROLE} !== 'GUEST' && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD} || ${parentAuthor})))`
+// předek o dvě úrovně výš (odpověď na odpověď maže i autor původního komentáře)
+const grandAuthor = "(data.child('parent').exists() && root.child('chat/feed/comments').child($aid).child($pid).child(data.child('parent').val()).child('parent').exists() && root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child(data.child('parent').val()).child('parent').val()).child('uid').val() === auth.uid)"
+const feedWriteC = `${M} && ${ROLE} !== 'GUEST' && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD} || ${parentAuthor} || ${grandAuthor})))`
 const feedBody = idx => ({
   uid: { ".validate": "newData.isString()" },
   text: { ".validate": str(4000, 0) },
@@ -170,7 +172,7 @@ const chat = {
           ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor})`,
           $cid: {
             ".write": feedWriteC,
-            ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('chat/feed/posts').child($aid).child($pid).exists() && $cid.matches(/^[A-Za-z0-9_-]{1,64}$/) && (!newData.child('parent').exists() || (root.child('chat/feed/comments').child($aid).child($pid).child(newData.child('parent').val()).exists() && !root.child('chat/feed/comments').child($aid).child($pid).child(newData.child('parent').val()).child('parent').exists()))`,
+            ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('chat/feed/posts').child($aid).child($pid).exists() && $cid.matches(/^[A-Za-z0-9_-]{1,64}$/) && (!newData.child('parent').exists() || (root.child('chat/feed/comments').child($aid).child($pid).child(newData.child('parent').val()).exists() && (!root.child('chat/feed/comments').child($aid).child($pid).child(newData.child('parent').val()).child('parent').exists() || !root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child(newData.child('parent').val()).child('parent').val()).child('parent').exists())))`,
             ...feedBody("0"),
             parent: { ".validate": str(64) }, ru: { ".validate": str(64) },
             $other: { ".validate": false }
@@ -196,7 +198,7 @@ const chat = {
           // všechny reakce najednou smaže spolu s příspěvkem jeho autor nebo správce
           ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor})`,
           $tid: {
-            ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor} || root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('uid').val() === auth.uid || root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('uid').val() === auth.uid)`,
+            ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor} || root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('uid').val() === auth.uid || root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('uid').val() === auth.uid || (root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('parent').exists() && root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('parent').val()).child('uid').val() === auth.uid))`,
             $emoji: { ".validate": "$emoji.length <= 16", $uid: { ".write": `${M} && ${ROLE} !== 'GUEST' && $uid === auth.uid`, ".validate": "newData.val() === true" } }
           }
         }
