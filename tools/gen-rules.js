@@ -158,12 +158,15 @@ const chat = {
         ".read": M, ".validate": AID,
         $pid: {
           ".write": feedWrite,
-          ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('akce').child($aid).exists() && $pid.matches(/^[A-Za-z0-9_-]{1,64}$/) && (!data.exists() || newData.child('poll').exists() === data.child('poll').exists())`,
+          ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists() || newData.child('poll').exists()) && root.child('akce').child($aid).exists() && $pid.matches(/^[A-Za-z0-9_-]{1,64}$/) && (!data.exists() || newData.child('poll').exists() === data.child('poll').exists())`,
           ...feedBody("[0-5]"),
-          // anketa: 2 až 6 možností a uzávěrka (nejpozději za rok), uzávěrku nejde dodatečně změnit
+          // anketa: název, 2 až 6 možností (o0 až o5), jeden nebo více hlasů (multi), uzávěrka (nejpozději za rok); autor ji smí upravit,
+          // typ (multi) jen dokud nikdo nehlasoval
           poll: {
-            ".validate": "newData.hasChildren(['options', 'deadline']) && newData.child('options').child('o0').exists() && newData.child('options').child('o1').exists()",
-            deadline: { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() > now && newData.val() <= now + 31622400000))" },
+            ".validate": "newData.hasChildren(['options', 'deadline']) && ((newData.child('options').child('o0').exists() ? 1 : 0) + (newData.child('options').child('o1').exists() ? 1 : 0) + (newData.child('options').child('o2').exists() ? 1 : 0) + (newData.child('options').child('o3').exists() ? 1 : 0) + (newData.child('options').child('o4').exists() ? 1 : 0) + (newData.child('options').child('o5').exists() ? 1 : 0)) >= 2",
+            title: { ".validate": str(100) },
+            multi: { ".validate": "newData.isBoolean() && (newData.val() === (data.exists() ? data.val() : false) || !root.child('chat/feed/votes').child($aid).child($pid).exists())" },
+            deadline: { ".validate": "newData.isNumber() && ((data.exists() && newData.val() === data.val()) || (newData.val() > now && newData.val() <= now + 31622400000))" },
             options: { $o: { ".validate": "$o.matches(/^o[0-5]$/) && newData.hasChildren(['t'])", t: { ".validate": str(80) }, $x: { ".validate": false } } },
             $other: { ".validate": false }
           },
@@ -211,7 +214,7 @@ const chat = {
         }
       }
     },
-    // hlasy v anketách: votes/{akce}/{příspěvek}/{uid} = id možnosti; hlasovat, změnit i zrušit hlas lze jen do uzávěrky
+    // hlasy v anketách: votes/{akce}/{příspěvek}/{uid} = id možnosti (jedna volba) nebo { id: true, … } (více voleb); hlasovat, změnit i zrušit hlas lze jen do uzávěrky
     votes: {
       $aid: {
         ".read": M, ".validate": AID,
@@ -219,7 +222,8 @@ const chat = {
           ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor})`,
           $uid: {
             ".write": `${M} && ${ROLE} !== 'GUEST' && $uid === auth.uid && root.child('chat/feed/posts').child($aid).child($pid).child('poll/deadline').val() > now`,
-            ".validate": `newData.isString() && root.child('chat/feed/posts').child($aid).child($pid).child('poll/options').child(newData.val()).exists()`
+            ".validate": `(root.child('chat/feed/posts').child($aid).child($pid).child('poll/multi').val() === true ? newData.hasChildren() : (newData.isString() && root.child('chat/feed/posts').child($aid).child($pid).child('poll/options').child(newData.val()).exists()))`,
+            $o: { ".validate": `newData.val() === true && root.child('chat/feed/posts').child($aid).child($pid).child('poll/options').child($o).exists()` }
           }
         }
       }

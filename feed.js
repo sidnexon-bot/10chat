@@ -252,6 +252,8 @@ export function createFeed(h) {
   const POLL_MAX = 6
   const pollOpts = poll => Object.keys(poll.options || {}).sort().map(id => ({ id, t: poll.options[id].t }))
   const pollClosed = poll => Date.now() >= (poll.deadline || 0)
+  // hlas jednoho člena: řetězec (jedna volba) nebo { id: true } (více voleb); počítají se jen možnosti, které v anketě ještě jsou
+  const votesOf = (poll, v) => (typeof v === "string" ? [v] : Object.keys(v || {}).filter(k => v[k] === true)).filter(id => poll.options?.[id])
   function remaining(ms) {
     const m = Math.ceil(ms / 6e4)
     if (m < 1) return "méně než minutu"
@@ -263,19 +265,24 @@ export function createFeed(h) {
   const dayLabel = ts => { const x = new Date(ts); return `${x.getDate()}. ${x.getMonth() + 1}. ${x.getFullYear()}` }
   function pollHtml(p) {
     const poll = p.poll; if (!poll) return ""
-    const opts = pollOpts(poll), votes = st.votes[p.id] || {}, closed = pollClosed(poll), mine = votes[S.uid]
-    const cnt = Object.fromEntries(opts.map(o => [o.id, 0])); let total = 0
-    for (const v of Object.values(votes)) if (cnt[v] !== undefined) { cnt[v]++; total++ }
+    const opts = pollOpts(poll), votes = st.votes[p.id] || {}, closed = pollClosed(poll), multi = poll.multi === true
+    const mine = votesOf(poll, votes[S.uid])
+    const cnt = Object.fromEntries(opts.map(o => [o.id, 0])); let voters = 0
+    for (const v of Object.values(votes)) { const l = votesOf(poll, v); if (l.length) voters++; for (const id of l) cnt[id]++ }
     const top = Math.max(0, ...Object.values(cnt)), can = h.canWrite() && !closed
     const rows = opts.map(o => {
-      const n = cnt[o.id], pct = total ? Math.round(n * 100 / total) : 0
-      const who = Object.entries(votes).filter(([, v]) => v === o.id).map(([u]) => h.firstName(u)).join(", ")
-      return `<button type="button" class="po${mine === o.id ? " mine" : ""}${closed && top && n === top ? " win" : ""}" data-act="f-vote" data-pid="${esc(p.id)}" data-o="${esc(o.id)}" ${can ? "" : "disabled"} aria-pressed="${mine === o.id}" ${who ? `title="${esc(who)}"` : ""}>
-        <span class="po-bar" style="width:${pct}%"></span><span class="po-mark">${mine === o.id ? ic("check") : ""}</span><span class="po-t">${esc(o.t)}</span><span class="po-n">${total ? pct + " %" : ""}</span></button>`
+      const n = cnt[o.id], pct = voters ? Math.round(n * 100 / voters) : 0, on = mine.includes(o.id)
+      const who = Object.entries(votes).filter(([, v]) => votesOf(poll, v).includes(o.id)).map(([u]) => h.firstName(u)).join(", ")
+      return `<button type="button" class="po${multi ? " multi" : ""}${on ? " mine" : ""}${closed && top && n === top ? " win" : ""}" data-act="f-vote" data-pid="${esc(p.id)}" data-o="${esc(o.id)}" ${can ? "" : "disabled"} role="${multi ? "checkbox" : "radio"}" aria-checked="${on}" ${who ? `title="${esc(who)}"` : ""}>
+        <span class="po-bar" style="width:${pct}%"></span><span class="po-mark">${on ? ic("check") : ""}</span><span class="po-t">${esc(o.t)}</span><span class="po-n">${voters ? pct + " %" : ""}</span></button>`
     }).join("")
     const foot = closed ? `Uzavřeno ${esc(dayLabel(poll.deadline))}` : `Zbývá ${esc(remaining(poll.deadline - Date.now()))}`
-    return `<div class="poll${closed ? " closed" : ""}" data-pid="${esc(p.id)}" role="group" aria-label="Anketa"><div class="po-list">${rows}</div>
-      <div class="po-foot">${total} ${plural(total, "hlas", "hlasy", "hlasů")} · ${foot}${!closed && h.canWrite() && !mine ? " · vyberte možnost" : ""}</div></div>`
+    const kind = multi ? "Vyberte jednu nebo více možností" : "Vyberte jednu možnost"
+    return `<div class="poll${closed ? " closed" : ""}" data-pid="${esc(p.id)}" role="${multi ? "group" : "radiogroup"}" aria-label="${esc(poll.title || "Anketa")}">
+      <div class="po-head">${ic("poll")}<b>${esc(poll.title || "Anketa")}</b></div>
+      ${closed ? "" : `<div class="po-kind">${kind}</div>`}
+      <div class="po-list">${rows}</div>
+      <div class="po-foot">${voters} ${multi ? plural(voters, "hlasující", "hlasující", "hlasujících") : plural(voters, "hlas", "hlasy", "hlasů")} · ${foot}</div></div>`
   }
   let pollT = 0
   function schedulePollTick() {
@@ -347,21 +354,57 @@ export function createFeed(h) {
         <button type="submit" class="icon-btn send" aria-label="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}" title="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}">${ic("send")}</button>
       </div></form>`
   }
-  // editor ankety v poli příspěvku: otázka je text příspěvku, možnosti a datum uzávěrky jsou pod ním
+  // Editor ankety (stejný pro nový příspěvek i pozdější úpravu): název nahoře, typ, možnosti dole, uzávěrka.
+  // Stav pe = { title, multi, opts: [{ id, t }], date, dl }; id mají jen možnosti, které už v anketě jsou.
   const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
   const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d }
-  function renderPollBox(focusLast) {
+  const newPoll = () => ({ title: "", multi: false, opts: [{ id: null, t: "" }, { id: null, t: "" }], date: isoDay(addDays(3)), dl: null })
+  const pollToEdit = poll => ({ title: poll.title || "", multi: poll.multi === true, opts: pollOpts(poll).map(o => ({ id: o.id, t: o.t })), date: isoDay(new Date(poll.deadline)), dl: poll.deadline })
+  function pollEditor(box, pe, { lockType = false, counts = {} } = {}) {
+    const draw = focus => {
+      const o = pe.opts
+      box.innerHTML = `<input type="text" class="pe-name" data-pt maxlength="100" value="${esc(pe.title)}" placeholder="Název ankety" aria-label="Název ankety" autocomplete="off">
+        <div class="seg wide pe-type" role="radiogroup" aria-label="Typ ankety">${[[false, "Jedna možnost"], [true, "Více možností"]].map(([m, l]) => `<button type="button" role="radio" aria-checked="${pe.multi === m}" class="${pe.multi === m ? "on" : ""}" data-pm="${m ? 1 : 0}" ${lockType && pe.multi !== m ? "disabled" : ""}>${l}</button>`).join("")}</div>
+        ${lockType ? `<div class="pe-note">Typ už nejde změnit, protože někdo hlasoval.</div>` : ""}
+        <div class="pe-opts">${o.map((x, i) => `<div class="pe-row"><span class="pe-mark${pe.multi ? " multi" : ""}" aria-hidden="true"></span><input type="text" data-po="${i}" maxlength="80" value="${esc(x.t)}" placeholder="Možnost ${i + 1}" aria-label="Možnost ${i + 1}" autocomplete="off">${counts[x.id] ? `<small class="pe-n">${counts[x.id]} ${plural(counts[x.id], "hlas", "hlasy", "hlasů")}</small>` : ""}${o.length > 2 ? `<button type="button" class="icon-btn sm" data-pdel="${i}" aria-label="Odebrat možnost ${i + 1}">${ic("close")}</button>` : ""}</div>`).join("")}</div>
+        <div class="pe-foot">${o.length < POLL_MAX ? `<button type="button" class="fc-more" data-padd>${ic("plus")} Přidat možnost</button>` : "<span></span>"}<label class="pe-date">Hlasovat lze do <input type="date" data-pd value="${esc(pe.date)}" min="${isoDay(new Date())}" max="${isoDay(addDays(365))}" aria-label="Uzávěrka ankety"></label></div>`
+      if (focus === "last") box.querySelector(`[data-po="${o.length - 1}"]`)?.focus()
+      else if (focus === "title") box.querySelector("[data-pt]")?.focus()
+    }
+    box.oninput = e => { const f = e.target; if (f.matches("[data-pt]")) pe.title = f.value; else if (f.matches("[data-po]")) pe.opts[+f.dataset.po].t = f.value; else if (f.matches("[data-pd]") && f.value) pe.date = f.value }
+    box.onchange = box.oninput
+    box.onclick = e => {
+      const b = e.target.closest("button"); if (!b || !box.contains(b)) return
+      if (b.dataset.pm !== undefined && !b.disabled) { pe.multi = b.dataset.pm === "1"; draw() }
+      else if (b.dataset.padd !== undefined && pe.opts.length < POLL_MAX) { pe.opts.push({ id: null, t: "" }); draw("last") }
+      else if (b.dataset.pdel !== undefined && pe.opts.length > 2) { pe.opts.splice(+b.dataset.pdel, 1); draw() }
+    }
+    draw()
+    return { focus: () => draw("title") }
+  }
+  // z editoru složí poll pro databázi; vrací { poll } nebo { error }
+  function buildPoll(pe) {
+    const title = pe.title.trim(); if (!title) return { error: "Zadejte název ankety." }
+    const opts = pe.opts.map(o => ({ id: o.id, t: o.t.trim() })).filter(o => o.t)
+    if (opts.length < 2) return { error: "Anketa potřebuje aspoň dvě možnosti." }
+    if (new Set(opts.map(o => fold(o.t))).size !== opts.length) return { error: "Možnosti ankety se nesmí opakovat." }
+    const free = Array.from({ length: POLL_MAX }, (_, i) => "o" + i).filter(id => !opts.some(o => o.id === id))
+    for (const o of opts) if (!o.id) o.id = free.shift()
+    const [y, m, d] = pe.date.split("-").map(Number)
+    const unchanged = pe.dl && pe.date === isoDay(new Date(pe.dl))
+    const deadline = unchanged ? pe.dl : new Date(y, m - 1, d, 23, 59, 59).getTime()
+    if (!unchanged && !(deadline > Date.now() + 60e3)) return { error: "Uzávěrka ankety musí být v budoucnu." }
+    return { poll: { title, multi: pe.multi, options: Object.fromEntries(opts.map(o => [o.id, { t: o.t }])), deadline } }
+  }
+  function renderPollBox(focus) {
     const box = $("[data-pollbox]"), c = comp("post"), on = !!c.poll
     $$('[data-act="f-poll"]').forEach(b => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on) })
-    const ta = taOf("post"); if (ta) ta.placeholder = on ? "Otázka ankety" : "Co je nového?"
+    const ta = taOf("post"); if (ta) { ta.placeholder = on ? "Text k anketě…" : "Co je nového?"; autosize(ta) }
     if (!box) return
     box.classList.toggle("hidden", !on)
     if (!on) { box.innerHTML = ""; return }
-    const o = c.poll.opts
-    box.innerHTML = `<div class="pe-title">Anketa</div>` +
-      o.map((t, i) => `<div class="pe-row"><input type="text" data-po="${i}" maxlength="80" value="${esc(t)}" placeholder="Možnost ${i + 1}" aria-label="Možnost ${i + 1}" autocomplete="off">${o.length > 2 ? `<button type="button" class="icon-btn sm" data-act="f-poll-del" data-i="${i}" aria-label="Odebrat možnost ${i + 1}">${ic("close")}</button>` : ""}</div>`).join("") +
-      `<div class="pe-foot">${o.length < POLL_MAX ? `<button type="button" class="fc-more" data-act="f-poll-add">${ic("plus")} Přidat možnost</button>` : "<span></span>"}<label class="pe-date">Hlasovat lze do <input type="date" data-pd value="${esc(c.poll.date)}" min="${isoDay(new Date())}" max="${isoDay(addDays(365))}" aria-label="Uzávěrka ankety"></label></div>`
-    if (focusLast) box.querySelector(`[data-po="${o.length - 1}"]`)?.focus()
+    const ed = pollEditor(box, c.poll)
+    if (focus) ed.focus()
   }
   const autosize = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px" }
   const autosizeAll = root => $$("textarea", root).forEach(autosize)
@@ -369,9 +412,6 @@ export function createFeed(h) {
   const taOf = k => $(`textarea[data-ck="${CSS.escape(k)}"]`)
 
   function onInput(e) {
-    const f = e.target
-    if (f.matches?.("input[data-po]")) { const c = comp("post"); if (c.poll) c.poll.opts[+f.dataset.po] = f.value; return }
-    if (f.matches?.("input[data-pd]")) { const c = comp("post"); if (c.poll && f.value) c.poll.date = f.value; return }
     const ta = e.target; if (!ta.matches?.("textarea[data-ck]")) return
     const k = ta.dataset.ck; comp(k).text = ta.value; autosize(ta)
     const upto = ta.value.slice(0, ta.selectionStart), m = upto.match(/(^|\s)@([^\s@#]{0,30})$/)
@@ -413,7 +453,7 @@ export function createFeed(h) {
     const fs = [...(e.clipboardData?.files || [])]
     if (fs.length) { e.preventDefault(); addFiles(ta.dataset.ck, fs) }
   }
-  function onChange(e) { const fin = e.target; if (fin.matches?.("input[data-pd]")) return onInput(e); if (fin.matches?.("input[data-feed-file]")) { addFiles(fin.dataset.ck, [...fin.files]); fin.value = "" } }
+  function onChange(e) { const fin = e.target; if (fin.matches?.("input[data-feed-file]")) { addFiles(fin.dataset.ck, [...fin.files]); fin.value = "" } }
 
   // přílohy
   function addFiles(k, files) {
@@ -490,16 +530,9 @@ export function createFeed(h) {
     const att = c.files.filter(i => i.status === "ok").map(i => i.file)
     if (c.files.some(i => i.status === "err") && !att.length && !c.text.trim() && !c.gif) return h.toast("Nahrání se nezdařilo. Odstraňte soubor a zkuste to znovu.")
     const text = tokenize(c.text).trim()
-    if (isPost(k) && c.poll) {
-      if (!text) return h.toast("Napište otázku ankety.")
-      const opts = c.poll.opts.map(x => x.trim()).filter(Boolean)
-      if (opts.length < 2) return h.toast("Anketa potřebuje aspoň dvě možnosti.")
-      if (new Set(opts.map(fold)).size !== opts.length) return h.toast("Možnosti ankety se nesmí opakovat.")
-      const [y, m, d] = c.poll.date.split("-").map(Number), dl = new Date(y, m - 1, d, 23, 59, 59).getTime()
-      if (!(dl > Date.now() + 60e3)) return h.toast("Uzávěrka ankety musí být v budoucnu.")
-      c.pollItem = { options: Object.fromEntries(opts.map((t, i) => ["o" + i, { t }])), deadline: dl }
-    }
-    if (!text && !att.length && !c.gif) return
+    let pollItem = null
+    if (isPost(k) && c.poll) { const r = buildPoll(c.poll); if (r.error) return h.toast(r.error); pollItem = r.poll }
+    if (!text && !att.length && !c.gif && !pollItem) return
     if (text.length > MAX_TEXT) return h.toast(`Text je příliš dlouhý (nejvýše ${MAX_TEXT} znaků).`)
     const [, pidK, parent] = k.split(":")
     const aid = st.aid, upd = {}
@@ -508,8 +541,8 @@ export function createFeed(h) {
     if (Object.keys(mentions).length) item.mentions = mentions
     if (att.length) item.att = att.map(compactAtt)
     if (c.gif) item.gif = c.gif
-    if (isPost(k) && c.pollItem) item.poll = c.pollItem
-    const label = text ? "" : M.mediaLabel(item)
+    if (pollItem) item.poll = pollItem
+    const label = text ? "" : (pollItem ? "Anketa: " + pollItem.title : M.mediaLabel(item))
     let pid, cid
     if (isPost(k)) {
       pid = F.push(R(`feed/posts/${aid}`)).key
@@ -523,7 +556,7 @@ export function createFeed(h) {
     const summary = clip(h.snippet(text || label, 90), 90)
     upd[`feed/meta/${aid}/lastAt`] = F.serverTimestamp()
     upd[`feed/meta/${aid}/lastBy`] = S.uid
-    upd[`feed/meta/${aid}/lastS`] = isPost(k) ? (item.poll ? clip("Anketa: " + summary, 120) : summary) : clip(`${h.firstName(S.uid)}: ${summary}`, 120)
+    upd[`feed/meta/${aid}/lastS`] = isPost(k) ? (item.poll ? clip("Anketa: " + item.poll.title, 120) : summary) : clip(`${h.firstName(S.uid)}: ${summary}`, 120)
     upd[`feed/reads/${S.uid}/${aid}`] = F.serverTimestamp()
     // oznámení: zmínění, autor komentáře, na který odpovídám, autor příspěvku
     const rec = new Map(), add = (uid, kind) => { if (uid && uid !== S.uid && h.memberOfUid(uid) && !rec.has(uid)) rec.set(uid, kind) }
@@ -557,12 +590,28 @@ export function createFeed(h) {
     const it = findItem(pid, cid); if (!it) return
     const mine = it.uid === S.uid
     h.openMenu(anchor, [
-      mine && h.canWrite() && { id: "edit", icon: "edit", label: "Upravit", run: () => editDialog(pid, cid) },
+      mine && h.canWrite() && { id: "edit", icon: "edit", label: it.poll ? "Upravit text" : "Upravit", run: () => editDialog(pid, cid) },
+      mine && h.canWrite() && !cid && it.poll && { id: "edit-poll", icon: "poll", label: "Upravit anketu", run: () => editPoll(pid) },
       !cid && { id: "link", icon: "link", label: "Kopírovat odkaz na příspěvek", run: async () => h.toast(await h.copyText(`${h.ownBase}#/feed/${st.aid}/${pid}`) ? "Odkaz zkopírován" : "Kopírování se nepovedlo") },
       it.text && { id: "copy", icon: "copy", label: "Kopírovat text", run: async () => h.toast(await h.copyText(h.snippet(it.text, 4000)) ? "Text zkopírován" : "Kopírování se nepovedlo") },
       (mine || h.isMod() || (cid && st.posts.get(pid)?.uid === S.uid)) && h.canWrite() && { sep: true },
       (mine || h.isMod()) && h.canWrite() && { id: "del", icon: "trash", label: "Smazat", danger: true, run: () => remove(pid, cid) }
     ].map(x => x || null), { title: cid ? "Komentář" : "Příspěvek" })
+  }
+  // Úprava ankety autorem po zveřejnění: název, typ (dokud nikdo nehlasoval), možnosti a uzávěrka
+  function editPoll(pid) {
+    const it = st.posts.get(pid); if (!it?.poll) return
+    const votes = st.votes[pid] || {}, counts = {}
+    for (const v of Object.values(votes)) for (const id of votesOf(it.poll, v)) counts[id] = (counts[id] || 0) + 1
+    const pe = pollToEdit(it.poll)
+    const el = h.openModal({ title: "Upravit anketu", body: `<div class="poll-edit in-modal" id="f-pe"></div>`, actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="f-pe-ok">Uložit</button>` })
+    pollEditor($("#f-pe", el), pe, { lockType: Object.keys(votes).length > 0, counts })
+    $("#f-pe-ok", el).addEventListener("click", async () => {
+      const r = buildPoll(pe); if (r.error) return h.toast(r.error)
+      const gone = (it.poll.options ? Object.keys(it.poll.options) : []).filter(id => !r.poll.options[id] && counts[id])
+      if (gone.length && !await h.confirmDialog("Odebrat možnosti s hlasy?", "Hlasy pro odebrané možnosti se přestanou počítat.", "Odebrat", true)) return
+      try { await F.update(R(`feed/posts/${st.aid}/${pid}`), { poll: r.poll, edited: F.serverTimestamp() }); h.closeModal(el); h.toast("Anketa upravena") } catch (e) { h.fail(e, "Úprava ankety se nepodařila") }
+    })
   }
   function editDialog(pid, cid) {
     const it = findItem(pid, cid); if (!it) return
@@ -570,7 +619,7 @@ export function createFeed(h) {
     const el = h.openModal({ title: cid ? "Upravit komentář" : "Upravit příspěvek", body: `<textarea class="f-edit" id="f-edit" rows="5" maxlength="${MAX_TEXT + 200}" aria-label="Text">${esc(detokenize(it.text))}</textarea>`, actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="f-edit-ok">Uložit</button>` })
     $("#f-edit-ok", el).addEventListener("click", async () => {
       const text = tokenize($("#f-edit", el).value).trim()
-      if (!text && !(it.att || it.gif)) return h.toast("Text nesmí být prázdný. Chcete-li ho odstranit, použijte Smazat.")
+      if (!text && !(it.att || it.gif || it.poll)) return h.toast("Text nesmí být prázdný. Chcete-li ho odstranit, použijte Smazat.")
       if (text === it.text) return h.closeModal(el)
       const path = cid ? `feed/comments/${st.aid}/${pid}/${cid}` : `feed/posts/${st.aid}/${pid}`
       const ms = parseMentions(text)
@@ -619,14 +668,15 @@ export function createFeed(h) {
       if (!c.text && ru !== S.uid) { const l = "@" + h.nameOf(ru); st.labels.set(l, `<@${ru}>`); c.text = l + " " }
       renderPosts()
     },
-    "f-poll": () => { const c = comp("post"); c.poll = c.poll ? null : { opts: ["", ""], date: isoDay(addDays(3)) }; renderPollBox(!!c.poll); if (c.poll) $("[data-po='0']")?.focus() },
-    "f-poll-add": () => { const c = comp("post"); if (c.poll && c.poll.opts.length < POLL_MAX) { c.poll.opts.push(""); renderPollBox(true) } },
-    "f-poll-del": el => { const c = comp("post"); if (c.poll && c.poll.opts.length > 2) { c.poll.opts.splice(+el.dataset.i, 1); renderPollBox() } },
+    "f-poll": () => { const c = comp("post"); c.poll = c.poll ? null : newPoll(); renderPollBox(!!c.poll) },
     "f-vote": async el => {
       const p = st.posts.get(el.dataset.pid); if (!p?.poll || !h.canWrite()) return
       if (pollClosed(p.poll)) return h.toast("Anketa je uzavřená.")
-      const mine = st.votes[p.id]?.[S.uid]
-      try { await F.set(R(`feed/votes/${st.aid}/${p.id}/${S.uid}`), mine === el.dataset.o ? null : el.dataset.o) } catch (e) { h.fail(e, "Hlas se nepodařilo uložit") }
+      const mine = votesOf(p.poll, st.votes[p.id]?.[S.uid]), o = el.dataset.o, path = R(`feed/votes/${st.aid}/${p.id}/${S.uid}`)
+      let val
+      if (p.poll.multi === true) { const next = mine.includes(o) ? mine.filter(x => x !== o) : [...mine, o]; val = next.length ? Object.fromEntries(next.map(x => [x, true])) : null }
+      else val = mine.includes(o) ? null : o
+      try { await F.set(path, val) } catch (e) { h.fail(e, "Hlas se nepodařilo uložit") }
     },
     "f-at": el => { const ta = taOf(el.dataset.ck); if (!ta) return; ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@"; comp(el.dataset.ck).text = ta.value; ta.focus(); ta.dispatchEvent(new Event("input", { bubbles: true })) },
     "f-attach": el => pickFiles(el.dataset.ck),
