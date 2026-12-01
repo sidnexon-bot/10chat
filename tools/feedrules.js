@@ -1,7 +1,7 @@
 // Test pravidel RTDB pro Feed (zeď akce: příspěvky, komentáře, odpovědi, reakce). Spuštění: node tools/feedrules.js [cesta/k/database.rules.json]
 const fs = require("fs")
 const rules = JSON.parse(fs.readFileSync(process.argv[2] || __dirname + "/../database.rules.chat.json", "utf8")).rules
-const { apply, authorize } = require("./rulesim.js")
+const { apply, authorize, NOW } = require("./rulesim.js")
 const SV = { ".sv": "timestamp" }
 const FILE = "https://firebasestorage.googleapis.com/v0/b/base-39f52.firebasestorage.app/o/chat-files%2Ffeed-a1%2Fabc%2Ffoto.jpg?alt=media&token=t"
 const GIF = "https://media3.giphy.com/media/abc/giphy.gif"
@@ -106,6 +106,32 @@ const chatRoot = { membersByUid: { me: "m1", jan: "m2" }, rolesByUid: { me: "MEM
 const delMsg = { op: "update", path: "", value: { "chat/messages/gen/m1": null, "chat/reactions/gen/m1": null, "chat/pins/gen/m1": null, "chat/rooms/gen/count": { ".sv": { increment: -1 } } } }
 t("chat: autor smaže zprávu s reakcemi a připnutím", "me", delMsg, true, chatRoot)
 t("chat: cizí člen zprávu nesmaže", "jan", delMsg, false, chatRoot)
+
+// anketa
+const DAY = 864e5, nowMs = NOW
+const poll = (extra = {}) => ({ options: { o0: { t: "Ano" }, o1: { t: "Ne" } }, deadline: nowMs + 3 * DAY, ...extra })
+t("anketa", "me", post({ text: "Jedeme?", poll: poll() }), true)
+t("anketa se šesti možnostmi", "me", post({ text: "Kam?", poll: poll({ options: Object.fromEntries(Array.from({ length: 6 }, (_, i) => ["o" + i, { t: "M" + i }])) }) }), true)
+t("anketa s jednou možností", "me", post({ text: "x", poll: poll({ options: { o0: { t: "Ano" } } }) }), false)
+t("anketa se sedmou možností", "me", post({ text: "x", poll: poll({ options: Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["o" + i, { t: "M" + i }])) }) }), false)
+t("anketa s uzávěrkou v minulosti", "me", post({ text: "x", poll: poll({ deadline: nowMs - 1000 }) }), false)
+t("anketa s uzávěrkou za dva roky", "me", post({ text: "x", poll: poll({ deadline: nowMs + 800 * DAY }) }), false)
+t("možnost s dlouhým textem", "me", post({ text: "x", poll: poll({ options: { o0: { t: "a".repeat(81) }, o1: { t: "Ne" } } }) }), false)
+t("neznámé pole v anketě", "me", post({ text: "x", poll: poll({ x: 1 }) }), false)
+const withPoll = { ...root, chat: { ...root.chat, feed: { ...root.chat.feed, posts: { a1: { p1: { uid: "me", text: "Jedeme?", ts: 1, poll: poll() }, p9: { uid: "me", text: "Stará", ts: 1, poll: poll({ deadline: nowMs - DAY }) } } } } } }
+t("autor nemůže prodloužit uzávěrku", "me", { op: "update", path: "chat/feed/posts/a1/p1/poll", value: { deadline: nowMs + 30 * DAY } }, false, withPoll)
+t("autor upraví text ankety", "me", { op: "update", path: "chat/feed/posts/a1/p1", value: { text: "Jedeme v sobotu?", edited: SV } }, true, withPoll)
+t("hlas člena", "jan", { op: "set", path: "chat/feed/votes/a1/p1/jan", value: "o1" }, true, withPoll)
+t("změna hlasu", "jan", { op: "set", path: "chat/feed/votes/a1/p1/jan", value: "o0" }, true, withPoll)
+t("zrušení hlasu", "jan", { op: "set", path: "chat/feed/votes/a1/p1/jan", value: null }, true, withPoll)
+t("hlas pod cizím jménem", "jan", { op: "set", path: "chat/feed/votes/a1/p1/me", value: "o0" }, false, withPoll)
+t("hlas pro neexistující možnost", "jan", { op: "set", path: "chat/feed/votes/a1/p1/jan", value: "o5" }, false, withPoll)
+t("host nehlasuje", "host", { op: "set", path: "chat/feed/votes/a1/p1/host", value: "o0" }, false, withPoll)
+t("po uzávěrce nejde hlasovat", "jan", { op: "set", path: "chat/feed/votes/a1/p9/jan", value: "o0" }, false, withPoll)
+t("hlas v příspěvku bez ankety", "jan", { op: "set", path: "chat/feed/votes/a1/p1b/jan", value: "o0" }, false, withPoll)
+const withVotes = { ...withPoll, chat: { ...withPoll.chat, feed: { ...withPoll.chat.feed, votes: { a1: { p1: { jan: "o0", adm2: "o1" } } } } } }
+t("autor smaže hlasy spolu s příspěvkem", "me", { op: "update", path: "", value: { "chat/feed/posts/a1/p1": null, "chat/feed/votes/a1/p1": null, "chat/feed/comments/a1/p1": null, "chat/feed/reactions/a1/p1": null, "chat/feed/meta/a1/posts": null } }, true, withVotes)
+t("cizí člen nesmaže hlasy ostatních", "host", { op: "set", path: "chat/feed/votes/a1/p1", value: null }, false, withVotes)
 
 // čtení
 const rd = (name, uid, path, want) => { const ok = authorize(rules, root, { uid, token: { email: em[uid] } }, path, null, "read") === want; console.log((ok ? "OK   " : "FAIL ") + name); if (!ok) fails++ }

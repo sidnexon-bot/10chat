@@ -814,3 +814,65 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 
 /* Jména ve Feedu jako na Facebooku: tučně v barvě textu */
 .fp-who .msg-name, .fc-bubble .msg-name { color: var(--text); font-weight: 700; }
+
+/* ── Feed: minimalistický vzhled (Facebook/Instagram) ──────────────────
+   Bez bublin, karet a odznaků: příspěvek je avatar, jméno · čas, text a řádek ikon; komentář je jeden řádek „Jméno text“. */
+.fp-head { gap: 10px; align-items: center; }
+.fp-who { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 6px; min-width: 0; }
+.fp-who .msg-name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fp-who small, .fp-who time, .fp-who .edited, .fp-who .sep { color: var(--muted); font-size: 13px; white-space: nowrap; flex: none; }
+.fp-body { padding: 8px 0 4px 50px; }
+.fp-body .msg-text { font-size: 15px; line-height: 21px; }
+.fp-actions { gap: 2px; padding: 2px 0 0 40px; border: 0; align-items: center; flex-wrap: wrap; }
+.fa-btn { flex: none; min-width: 40px; min-height: 40px; padding: 0 10px; gap: 6px; color: var(--text); font-size: 13px; font-weight: 500; }
+.fa-btn .ic { width: 20px; height: 20px; stroke-width: 1.6; }
+.fa-btn:disabled { opacity: .6; }
+.fa-btn.on { color: var(--accent); }
+.fp-actions .reacts { margin: 0 0 0 4px; }
+.fp-comments { padding: 4px 0 6px 50px; gap: 10px; }
+.fc-bubble { display: block; padding: 0; border-radius: 0; background: none; font-size: 14px; line-height: 20px; }
+.fc-bubble .msg-name { display: inline; margin-right: 6px; font-size: 14px; }
+.fc-bubble .msg-text { display: inline; font-size: 14px; line-height: 20px; }
+.fc-meta { padding: 1px 0; gap: 2px 14px; }
+.fc-replies { border-left: 0; margin-left: 0; padding-left: 0; margin-top: 8px; }
+.fc-replies::before { content: none; }
+.fc.d1 > .fc-main > .fc-replies { margin-left: 0; padding-left: 0; }
+.feed-comp { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+.feed-comp .comp { background: none; box-shadow: none; padding: 0; }
+.feed-comp .comp:focus-within, .fcomp .comp:focus-within { box-shadow: none; }
+.feed-comp .comp textarea { padding: 10px 4px; }
+.comp .icon-btn.send { background: none; color: var(--accent); }
+.comp .icon-btn.send:hover:not(:disabled) { background: var(--accent-soft); }
+.fcomp .comp { background: none; box-shadow: inset 0 -1px 0 var(--line); border-radius: 0; padding: 0 0 0 2px; }
+.fcomp .comp:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.feed-comp .comp .icon-btn.on { color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 480px) { .fp-body, .fp-comments { padding-left: 0; } .fp-actions { padding-left: 0; } }
+
+/* Anketa */
+.poll { margin: 8px 0 2px 50px; }
+.po-list { display: flex; flex-direction: column; gap: 6px; }
+.po { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--fill); color: var(--text); font-size: 15px; text-align: left; overflow: hidden; }
+.po:disabled { opacity: 1; cursor: default; }
+.po > :not(.po-bar) { position: relative; z-index: 1; }
+.po-bar { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent-soft); transition: width .4s var(--ease); }
+.po.mine .po-bar { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.po.win { font-weight: 600; }
+.po.win .po-bar { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.po-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); color: var(--on-accent); }
+.po.mine .po-mark { background: var(--accent); box-shadow: none; }
+.po-mark .ic { width: 12px; height: 12px; stroke-width: 2.4; }
+.poll.closed .po:not(.mine) .po-mark { visibility: hidden; }
+.po-t { flex: 1; min-width: 0; }
+.po-n { flex: none; color: var(--muted); font-size: 13px; font-weight: 600; }
+.po-foot { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 16px; }
+@media (max-width: 480px) { .poll { margin-left: 0; } }
+.poll-edit { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 6px; }
+.pe-title { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+.pe-row { display: flex; align-items: center; gap: 6px; }
+.pe-row input, .pe-date input { border: 0; outline: none; background: var(--fill); color: var(--text); border-radius: var(--r-ctl); font-size: 16px; }
+.pe-row input { flex: 1; min-width: 0; min-height: var(--btn-h); padding: 6px 14px; }
+.pe-row input:focus, .pe-date input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.pe-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.pe-date { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.pe-date input { min-height: 32px; padding: 2px 10px; }
+@media (min-width: 769px) { .po, .pe-row input, .pe-date input { box-shadow: inset 0 0 0 1px var(--line); } .pe-row input:focus, .pe-date input:focus { box-shadow: inset 0 0 0 2px var(--accent); } }

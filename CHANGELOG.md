@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 1.5.0 (1. 12. 2026)
+Feed: minimalistický vzhled jako na Facebooku a Instagramu. Příspěvek je plochý blok: avatar, tučné jméno, vedle něj čas („Jméno · před 5 m“), pod tím text a řádek ikon (Líbí se mi, komentáře, další reakce, vedle nich počty). Komentáře už nejsou v bublinách, ale jeden řádek „Jméno text“ s drobným řádkem Líbí se mi, Odpovědět, čas. Pole pro příspěvek je bez výplně, jen s čárou. Odznak správce a umělecké vedoucí se ve Feedu nezobrazuje.
+Feed: anketa. Tlačítko s grafem v poli příspěvku otevře editor: otázka je text příspěvku, přidá se 2 až 6 možností a datum uzávěrky (výchozí za 3 dny, nejdéle rok). Do uzávěrky může každý člen hlasovat, hlas změnit nebo zrušit klepnutím na vybranou možnost; výsledky v procentech vidí všichni hned, po najetí myší jména hlasujících. Po uzávěrce se anketa sama uzavře (po půlnoci zvoleného dne), nejde hlasovat a vítězná možnost je zvýrazněná. Uzávěrku ani možnost ankety nejde dodatečně změnit a smazáním příspěvku zmizí i hlasy.
+Pravidla databáze: nový uzel `/chat/feed/votes/{akce}/{příspěvek}/{uid}` (hlas jen do uzávěrky, jen pro existující možnost), validace ankety v příspěvku. Vyžaduje nasazení pravidel před nahráním klienta.
+
 ## 1.4.0 (1. 12. 2026)
 Feed ve stylu Facebooku: příspěvky už nejsou karty, jsou to ploché bloky oddělené čárou. Nahoře avatar, tučné jméno a pod ním čas (právě teď, před X m, h, d, od týdne datum; celé datum a čas po najetí myší), pod tím obsah, počty reakcí a komentářů a řádek Líbí se mi, reakce, Komentovat. Komentáře jsou v bublinách s řádkem Líbí se mi, Reagovat, Odpovědět, čas. Vlákna odpovědí se větví na tři úrovně (komentář, odpověď, odpověď na odpověď) a rozbalují se nabídkou „Zobrazit N odpovědí“ u každého komentáře, s čárou větve pod avatarem a odkazem „Skrýt odpovědi“. Odpověď na třetí úroveň se řadí vedle ní. Smazání komentáře smaže celé vlákno pod ním.
 Pravidla databáze: povolena třetí úroveň odpovědí (`parent` může být i odpověď, čtvrtá úroveň ne) a vlákno pod komentářem smaže i autor původního komentáře. Vyžaduje nasazení pravidel před nahráním klienta.

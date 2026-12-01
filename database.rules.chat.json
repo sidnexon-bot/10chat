@@ -267,7 +267,7 @@
             ".validate": "$aid.matches(/^[A-Za-z0-9_-]{1,64}$/)",
             "$pid": {
               ".write": "auth != null && root.child('membersByUid').child(auth.uid).exists() && root.child('rolesByUid').child(auth.uid).val() !== 'GUEST' && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && newData.exists() && data.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || (root.child('rolesByUid').child(auth.uid).val() === 'ADMIN' || root.child('rolesByUid').child(auth.uid).val() === 'Owner'))))",
-              ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('akce').child($aid).exists() && $pid.matches(/^[A-Za-z0-9_-]{1,64}$/)",
+              ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('akce').child($aid).exists() && $pid.matches(/^[A-Za-z0-9_-]{1,64}$/) && (!data.exists() || newData.child('poll').exists() === data.child('poll').exists())",
               "uid": {
                 ".validate": "newData.isString()"
               },
@@ -329,6 +329,26 @@
                   ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 100"
                 },
                 "$o": {
+                  ".validate": false
+                }
+              },
+              "poll": {
+                ".validate": "newData.hasChildren(['options', 'deadline']) && newData.child('options').child('o0').exists() && newData.child('options').child('o1').exists()",
+                "deadline": {
+                  ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() > now && newData.val() <= now + 31622400000))"
+                },
+                "options": {
+                  "$o": {
+                    ".validate": "$o.matches(/^o[0-5]$/) && newData.hasChildren(['t'])",
+                    "t": {
+                      ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+                    },
+                    "$x": {
+                      ".validate": false
+                    }
+                  }
+                },
+                "$other": {
                   ".validate": false
                 }
               },
@@ -460,6 +480,19 @@
                     ".validate": "newData.val() === true"
                   }
                 }
+              }
+            }
+          }
+        },
+        "votes": {
+          "$aid": {
+            ".read": "auth != null && root.child('membersByUid').child(auth.uid).exists()",
+            ".validate": "$aid.matches(/^[A-Za-z0-9_-]{1,64}$/)",
+            "$pid": {
+              ".write": "auth != null && root.child('membersByUid').child(auth.uid).exists() && root.child('rolesByUid').child(auth.uid).val() !== 'GUEST' && !newData.exists() && ((root.child('rolesByUid').child(auth.uid).val() === 'ADMIN' || root.child('rolesByUid').child(auth.uid).val() === 'Owner') || root.child('chat/feed/posts').child($aid).child($pid).child('uid').val() === auth.uid)",
+              "$uid": {
+                ".write": "auth != null && root.child('membersByUid').child(auth.uid).exists() && root.child('rolesByUid').child(auth.uid).val() !== 'GUEST' && $uid === auth.uid && root.child('chat/feed/posts').child($aid).child($pid).child('poll/deadline').val() > now",
+                ".validate": "newData.isString() && root.child('chat/feed/posts').child($aid).child($pid).child('poll/options').child(newData.val()).exists()"
               }
             }
           }

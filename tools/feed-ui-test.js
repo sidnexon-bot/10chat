@@ -7,7 +7,7 @@ const mock = require("./fake-firebase.js")
 const SITE = path.join(__dirname, "..")
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "10chat-ui-"))
 const rules = JSON.parse(fs.readFileSync(process.env.RULES || path.join(SITE, "database.rules.chat.json"), "utf8")).rules
-const { apply } = require("./rulesim.js")
+const { apply, NOW } = require("./rulesim.js")
 
 function png(w, h, f) {
   const crc = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return b => { let c = ~0; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0 } })()
@@ -37,7 +37,10 @@ const seed = {
     users: { uid_me: { email: "zdenek@10men.cz", joinedAt: now - 1e7, seen: now - 1e5 }, uid_jan: { email: "jan@10men.cz", joinedAt: now - 1e7, seen: now - 1e5 } },
     messages: { gen: { k0001: { uid: "uid_jan", text: "Ahoj", ts: now - 600000 } } },
     feed: {
-      posts: { a1: { k0aaa1: { uid: "uid_jan", text: "Kdo jede autem z Pardubic? Mám 3 místa.", ts: now - 3600e3 } } },
+      posts: { a1: { k0aaa1: { uid: "uid_jan", text: "Kdo jede autem z Pardubic? Mám 3 místa.", ts: now - 3600e3 } },
+        a2: { k0ccc2: { uid: "uid_jan", text: "Za chvíli se uzavře", ts: now - 8e6, poll: { options: { o0: { t: "A" }, o1: { t: "B" } }, deadline: now + 3000 } },
+          k0ccc1: { uid: "uid_jan", text: "Kam půjdeme na pivo?", ts: now - 9e6, poll: { options: { o0: { t: "Hospoda" }, o1: { t: "Pizzerie" } }, deadline: now - 3600e3 } } } },
+      votes: { a2: { k0ccc1: { uid_jan: "o1", uid_me: "o1" } } },
       comments: { a1: { k0aaa1: { k0bbb1: { uid: "uid_jan", text: "Vyrážím v 15:00.", ts: now - 3000e3 } } } },
       meta: { a1: { lastAt: now - 3000e3, lastBy: "uid_jan", lastS: "Jan: Vyrážím v 15:00.", posts: 1 } }
     } }
@@ -123,12 +126,39 @@ const uploads = new Map()
 
     // reakce
     const first = await page.$eval(".fpost >> nth=0", e => e.dataset.pid)
-    await page.click(`#fp-${first} .fp-actions [data-act=f-react]`); await page.waitForSelector(`#fp-${first} .fp-stats .react.mine`, { timeout: 3000 }).catch(() => {})
-    t("Líbí se mi přidá reakci 👍", !!(await page.$(`#fp-${first} .fp-stats .react.mine`)))
+    await page.click(`#fp-${first} .fp-actions [data-act=f-react]`); await page.waitForSelector(`#fp-${first} .fp-actions .fa-btn.on`, { timeout: 3000 }).catch(() => {})
+    t("Líbí se mi přidá reakci 👍", !!(await page.$(`#fp-${first} .fp-actions .fa-btn.on`)) && (await text(page, `#fp-${first} .fp-actions .fa-btn.on`)).trim() === "1")
     await page.click(`#fp-${first} .fp-actions [data-act=f-react]`); await page.waitForTimeout(200)
-    t("druhé klepnutí reakci zruší", !(await page.$(`#fp-${first} .fp-stats .react`)))
+    t("druhé klepnutí reakci zruší", !(await page.$(`#fp-${first} .fp-actions .fa-btn.on`)))
     await page.click(`#fp-${first} .fp-actions [data-act=f-react-pick]`); await page.waitForSelector(".pop .emo"); await page.click(".pop .emo >> nth=1"); await page.waitForTimeout(200)
-    t("výběr jiné reakce z nabídky", /❤️/.test(await text(page, `#fp-${first} .fp-stats`)))
+    t("výběr jiné reakce z nabídky", /❤️/.test(await text(page, `#fp-${first} .fp-actions`)))
+
+    // anketa
+    await page.click("#feed-compose [data-act=f-poll]"); await page.waitForSelector("#feed-compose .poll-edit:not(.hidden)")
+    t("tlačítko Anketa otevře editor se dvěma možnostmi", (await page.$$("#feed-compose [data-po]")).length === 2)
+    await page.click("#feed-compose textarea"); await page.keyboard.type("Kdy zkoušíme?")
+    await page.fill("#feed-compose [data-po='0']", "Pátek"); await page.fill("#feed-compose [data-po='1']", "Sobota")
+    await page.click("#feed-compose [data-act=f-poll-add]"); await page.fill("#feed-compose [data-po='2']", "Neděle"); await page.screenshot({ path: OUT + "/d3-poll-edit.png" })
+    await page.click("#feed-compose [data-act=f-poll-del][data-i='2']")
+    t("možnost jde přidat i odebrat", (await page.$$("#feed-compose [data-po]")).length === 2)
+    await page.fill("#feed-compose [data-po='1']", "Pátek"); await page.click("#feed-compose .send"); await page.waitForTimeout(300)
+    t("duplicitní možnosti se nepřijmou", !(await page.evaluate(() => Object.values(__tree.chat.feed.posts.a1 || {}).some(p => p.poll))))
+    await page.fill("#feed-compose [data-po='1']", "Sobota"); await page.click("#feed-compose .send")
+    await page.waitForSelector(".fpost .poll", { timeout: 3000 })
+    await page.screenshot({ path: OUT + "/d3-poll.png" })
+    const pp = await page.evaluate(() => Object.entries(__tree.chat.feed.posts.a1).find(([, p]) => p.poll))
+    t("anketa se uloží s možnostmi a uzávěrkou", pp && pp[1].text === "Kdy zkoušíme?" && pp[1].poll.options.o0.t === "Pátek" && pp[1].poll.options.o1.t === "Sobota" && pp[1].poll.deadline > Date.now() + 2 * 864e5, JSON.stringify(pp && pp[1].poll))
+    t("po odeslání se editor ankety zavře", await page.evaluate(() => document.querySelector("#feed-compose .poll-edit").classList.contains("hidden")))
+    const pid = pp[0]
+    await page.click(`#fp-${pid} .po[data-o=o1]`); await page.waitForTimeout(300)
+    t("hlas se uloží a zobrazí 100 %", await page.evaluate(([pid]) => __tree.chat.feed.votes.a1[pid].uid_me === "o1", [pid]) && /100 %/.test(await text(page, `#fp-${pid} .po[data-o=o1]`)))
+    await page.click(`#fp-${pid} .po[data-o=o0]`); await page.waitForTimeout(300)
+    t("hlas jde změnit", await page.evaluate(([pid]) => __tree.chat.feed.votes.a1[pid].uid_me === "o0", [pid]))
+    await page.click(`#fp-${pid} .po[data-o=o0]`); await page.waitForTimeout(300)
+    t("opětovné klepnutí hlas zruší", await page.evaluate(([pid]) => !__tree.chat.feed.votes?.a1?.[pid]?.uid_me, [pid]))
+    await page.click(`#fp-${pid} .po[data-o=o0]`); await page.waitForTimeout(200)
+    await page.click(`#fp-${pid} header [data-act=f-menu]`); await page.waitForSelector("[data-do=del]"); await page.click("[data-do=del]"); await page.click("[data-act=confirm-ok]"); await page.waitForTimeout(400)
+    t("smazání ankety smaže i hlasy", await page.evaluate(([pid]) => !__tree.chat.feed.posts.a1[pid] && !__tree.chat.feed.votes?.a1?.[pid], [pid]))
 
     // komentář a odpověď
     const pj = "k0aaa1"
@@ -200,10 +230,27 @@ const uploads = new Map()
     const log = await page.evaluate(() => __mockLog)
     const emails = { uid_me: "zdenek@10men.cz", uid_jan: "jan@10men.cz" }
     let tree = JSON.parse(JSON.stringify(seed)), bad = 0, n = 0
+    // pravidla počítají s pevným „teď“ (NOW), uzávěrky z prohlížeče se o rozdíl posunou
+    const shift = (v, d) => { if (v && typeof v === "object") for (const k of Object.keys(v)) { if (k === "deadline" && typeof v[k] === "number") v[k] += d; else shift(v[k], d) } }
+    for (const op of log) shift(op.value, NOW - Date.now())
     for (const op of log) { const r = apply(rules, tree, op.uid, emails[op.uid], op); n++; if (!r.ok) { bad++; console.log("   zamítnuto pravidly:", op.op, op.path, JSON.stringify(op.value).slice(0, 160), "→", r.why) } else tree = r.tree }
     t(`všech ${n} zápisů Feedu projde skutečnými pravidly`, bad === 0)
   }
 
+  // ── Uzavřená anketa ──
+  {
+    seed.chat.feed.posts.a2.k0ccc2.poll.deadline = Date.now() + 5000   // uzávěrka od startu této části
+    const { page, errors } = await session({ viewport: { width: 1280, height: 860 } }, "http://localhost:8765/?platform=ios#/feed/a2")
+    await page.waitForSelector(".fpost .poll", { timeout: 8000 })
+    await page.screenshot({ path: OUT + "/d4-closed.png" })
+    t("anketa s blížící se uzávěrkou je zatím otevřená", await page.evaluate(() => { const p = document.querySelector('#fp-k0ccc2 .poll'); return p && !p.classList.contains('closed') && [...p.querySelectorAll('.po')].every(b => !b.disabled) }))
+    await page.waitForFunction(() => document.querySelector('#fp-k0ccc2 .poll')?.classList.contains('closed'), null, { timeout: 12000 }).catch(() => {})
+    t("po uplynutí uzávěrky se anketa sama uzavře", await page.evaluate(() => { const p = document.querySelector('#fp-k0ccc2 .poll'); return p.classList.contains('closed') && [...p.querySelectorAll('.po')].every(b => b.disabled) }))
+    t("po uzávěrce je anketa uzavřená a nejde hlasovat", await page.evaluate(() => { const p = document.querySelector("#fp-k0ccc1 .poll"); return p.classList.contains("closed") && [...p.querySelectorAll(".po")].every(b => b.disabled) && /Uzavřeno/.test(p.textContent) }))
+    t("vítězná možnost je označená a počty sedí", await page.evaluate(() => /Pizzerie/.test(document.querySelector("#fp-k0ccc1 .po.win")?.textContent || "") && /100 %/.test(document.querySelector("#fp-k0ccc1 .po.win").textContent) && /2 hlasy/.test(document.querySelector("#fp-k0ccc1 .po-foot").textContent)))
+    t("žádné chyby v konzoli (uzavřená anketa)", !errors.length, errors.slice(0, 3).join(" | "))
+    await page.close()
+  }
   // ── Telefon ──
   {
     const { page, errors } = await session({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, "http://localhost:8765/?platform=ios")

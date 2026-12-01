@@ -158,8 +158,15 @@ const chat = {
         ".read": M, ".validate": AID,
         $pid: {
           ".write": feedWrite,
-          ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('akce').child($aid).exists() && $pid.matches(/^[A-Za-z0-9_-]{1,64}$/)`,
+          ".validate": `newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === (data.exists() ? data.child('uid').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now) && (newData.child('text').val().length > 0 || newData.child('att').exists() || newData.child('gif').exists()) && root.child('akce').child($aid).exists() && $pid.matches(/^[A-Za-z0-9_-]{1,64}$/) && (!data.exists() || newData.child('poll').exists() === data.child('poll').exists())`,
           ...feedBody("[0-5]"),
+          // anketa: 2 až 6 možností a uzávěrka (nejpozději za rok), uzávěrku nejde dodatečně změnit
+          poll: {
+            ".validate": "newData.hasChildren(['options', 'deadline']) && newData.child('options').child('o0').exists() && newData.child('options').child('o1').exists()",
+            deadline: { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() > now && newData.val() <= now + 31622400000))" },
+            options: { $o: { ".validate": "$o.matches(/^o[0-5]$/) && newData.hasChildren(['t'])", t: { ".validate": str(80) }, $x: { ".validate": false } } },
+            $other: { ".validate": false }
+          },
           $other: { ".validate": false }
         }
       }
@@ -200,6 +207,19 @@ const chat = {
           $tid: {
             ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor} || root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('uid').val() === auth.uid || root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('uid').val() === auth.uid || (root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('parent').exists() && root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child(root.child('chat/feed/comments').child($aid).child($pid).child($tid).child('parent').val()).child('parent').val()).child('uid').val() === auth.uid))`,
             $emoji: { ".validate": "$emoji.length <= 16", $uid: { ".write": `${M} && ${ROLE} !== 'GUEST' && $uid === auth.uid`, ".validate": "newData.val() === true" } }
+          }
+        }
+      }
+    },
+    // hlasy v anketách: votes/{akce}/{příspěvek}/{uid} = id možnosti; hlasovat, změnit i zrušit hlas lze jen do uzávěrky
+    votes: {
+      $aid: {
+        ".read": M, ".validate": AID,
+        $pid: {
+          ".write": `${M} && ${ROLE} !== 'GUEST' && !newData.exists() && (${MOD} || ${postAuthor})`,
+          $uid: {
+            ".write": `${M} && ${ROLE} !== 'GUEST' && $uid === auth.uid && root.child('chat/feed/posts').child($aid).child($pid).child('poll/deadline').val() > now`,
+            ".validate": `newData.isString() && root.child('chat/feed/posts').child($aid).child($pid).child('poll/options').child(newData.val()).exists()`
           }
         }
       }
