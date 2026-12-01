@@ -246,16 +246,17 @@ export function createFeed(h) {
   // řádek s počty pod příspěvkem: reakce vlevo (klepnutí ukáže, kdo reagoval), komentáře a zobrazení vpravo (klepnutí na zobrazení ukáže, kdo příspěvek viděl)
   const rxUsers = (pid, tid) => { const m = new Map(); for (const [e, u] of Object.entries(reactOf(pid, tid))) for (const uid of Object.keys(u || {})) { if (!m.has(uid)) m.set(uid, []); m.get(uid).push(e) } return m }
   const viewersOf = pid => Object.keys(st.views[pid] || {})
-  function rxButton(pid, tid, cls) {
+  function rxButton(pid, tid, cls, word) {
     const t = reactTotals(pid, tid), users = rxUsers(pid, tid).size; if (!users) return ""
-    return `<button class="${cls}" data-act="f-reactors" data-pid="${esc(pid)}" data-tid="${esc(tid)}" aria-label="Kdo reagoval: ${users}"><span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${users}</b></button>`
+    return `<button class="${cls}" data-act="f-reactors" data-pid="${esc(pid)}" data-tid="${esc(tid)}" aria-label="Kdo reagoval: ${users}"><span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${users}${word ? " " + plural(users, "lajk", "lajky", "lajků") : ""}</b></button>`
   }
+  // řádek s počty se ukazuje vždy, i s nulami: vlevo lajky (reakce), vpravo komentáře a zobrazení
   function statsRow(p, n) {
-    const v = viewersOf(p.id).length, rx = rxButton(p.id, p.id, "fp-rx")
-    if (!rx && !n && !v) return ""
-    const cm = n ? `<button class="fp-count" data-act="${phone() ? "f-thread" : "f-expand"}" data-pid="${esc(p.id)}">${n} ${plural(n, "komentář", "komentáře", "komentářů")}</button>` : ""
-    const vw = v ? `<button class="fp-count" data-act="f-viewers" data-pid="${esc(p.id)}">${v} zobrazení</button>` : ""
-    return `<div class="fp-stats">${rx || "<span></span>"}<span class="fp-meta">${cm}${vw}</span></div>`
+    const v = viewersOf(p.id).length, rx = rxButton(p.id, p.id, "fp-rx", true)
+    const cmTxt = `${n} ${plural(n, "komentář", "komentáře", "komentářů")}`
+    const cm = phone() || n ? `<button class="fp-count" data-act="${phone() ? "f-thread" : "f-expand"}" data-pid="${esc(p.id)}">${cmTxt}</button>` : `<span class="fp-count">${cmTxt}</span>`
+    const vw = v ? `<button class="fp-count" data-act="f-viewers" data-pid="${esc(p.id)}">${v} zobrazení</button>` : `<span class="fp-count">0 zobrazení</span>`
+    return `<div class="fp-stats">${rx || `<span class="fp-rx zero">0 lajků</span>`}<span class="fp-meta">${cm}${vw}</span></div>`
   }
   // řádek akcí pod příspěvkem na počítači: ikony Líbí se mi, komentáře, další reakce
   function actionRow(p) {

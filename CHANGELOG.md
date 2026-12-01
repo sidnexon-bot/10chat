@@ -2,6 +2,9 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 1.8.1 (1. 12. 2026)
+Feed: řádek s počty pod příspěvkem je vidět vždy, i s nulami (na telefonu chyběl počet zobrazení, dokud příspěvek nikdo neviděl). Vlevo „N lajků“ (klepnutí otevře seznam, kdo reagoval, s emoji), vpravo „N komentářů“ a „N zobrazení“. Beze změny dat a pravidel, nasazuje se jen klient.
+
 ## 1.8.0 (1. 12. 2026)
 Feed: zobrazení a seznamy uživatelů. Pod příspěvkem je řádek s počty: vlevo souhrn reakcí (emoji a počet lidí), vpravo „N komentářů“ a „N zobrazení“. Zobrazení se počítá, když člen příspěvek měl zhruba z poloviny na obrazovce asi vteřinu (u dlouhých příspěvků aspoň půl obrazovky); vlastní příspěvek se nepočítá a každý člen se započítá jednou. Klepnutí na počet reakcí otevře okno se seznamem lidí (profilovka, jméno a vpravo emoji, kterým reagovali) a záložkami Vše a podle emoji, jako na Facebooku. Klepnutí na počet zobrazení otevře seznam lidí, kteří příspěvek viděli (profilovka a jméno). U komentářů je pod nimi souhrn reakcí, který otevře stejný seznam. Ikony Líbí se mi, Komentovat a Reagovat už na počítači nemají čísla, ta jsou v řádku s počty.
 Pravidla databáze: nový uzel `/chat/feed/views/{akce}/{příspěvek}/{uid}` (čas prvního zobrazení; zapisuje si ho člen jen za sebe, jednou, bez možnosti přepsat; čtou členové; smazáním příspěvku zmizí). Vyžaduje nasazení pravidel před nahráním klienta.

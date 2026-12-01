@@ -959,3 +959,6 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .rx-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 10px; margin: 0 -2px; }
 .rx-tab { flex: none; min-height: 32px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); color: var(--text); font-size: 14px; font-weight: 600; }
 .rx-tab.on { background: var(--accent); color: var(--on-accent); }
+.fp-rx.zero { cursor: default; padding: 4px 2px; }
+.fp-rx.zero:hover { text-decoration: none; }
+@media (max-width: 480px) { .fp-stats { font-size: 13px; gap: 8px; } .fp-rx { font-size: 13px; } .fp-meta { gap: 10px; } }
