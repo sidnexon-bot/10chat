@@ -1,0 +1,45 @@
+// Test pravidel RTDB pro hovory (/chat/calls) a oznámení typu call.
+// Spuštění: node tools/callrules.js [cesta/k/database.rules.json]
+const fs = require("fs")
+const rules = JSON.parse(fs.readFileSync(process.argv[2] || __dirname + "/../database.rules.chat.json", "utf8")).rules
+const { apply, authorize } = require("./rulesim.js")
+const SV = { ".sv": "timestamp" }
+const room = (o) => ({ type: "channel", cid: "x", name: "K", createdBy: "adm", ...o })
+const root = {
+  membersByUid: { me: "m1", jan: "m2", host: "m3", adm: "m4", out: "m5" },
+  rolesByUid: { me: "MEMBER", jan: "MEMBER", host: "GUEST", adm: "ADMIN", out: "MEMBER" },
+  chat: {
+    rooms: {
+      ch1: room({ cid: "ch1", roles: { MEMBER: "w", GUEST: "r" } }),
+      ch2: room({ cid: "ch2", roles: { MEMBER: "r" } }),
+      ch3: room({ cid: "ch3", roles: { MEMBER: "w" }, acc: { out: "x" } }),
+      th1: room({ type: "thread", cid: "ch1" })
+    },
+    calls: { ch1: { p: { jan: { ts: 1, n: "Jan" } } } }
+  }
+}
+const em = { me: "me@x.cz", jan: "jan@x.cz", host: "h@x.cz", adm: "a@x.cz", out: "o@x.cz" }
+let fails = 0
+const ok = (name, got, want) => { const g = got === want; console.log((g ? "OK   " : "FAIL ") + name); if (!g) fails++ }
+const t = (name, uid, op, want) => { const r = apply(rules, root, uid, em[uid], op); ok(name + (r.ok === want ? "" : "  → " + (r.why || "povoleno")), r.ok, want) }
+const join = (rid, uid, value = { ts: SV, n: "X" }) => ({ op: "set", path: `chat/calls/${rid}/p/${uid}`, value })
+const rd = (uid, rid) => authorize(rules, root, { uid, token: { email: em[uid] } }, `chat/calls/${rid}`, null, "read")
+t("člen s právem psát se připojí k hovoru kanálu", "me", join("ch1", "me"), true)
+t("připojení k hovoru vlákna (přístup z kanálu)", "me", join("th1", "me"), true)
+t("člen nemůže zapsat jiného člověka", "me", join("ch1", "jan"), false)
+t("host se nepřipojí, ani když kanál čte", "host", join("ch1", "host"), false)
+t("člen s přístupem jen ke čtení se nepřipojí", "me", join("ch2", "me"), false)
+t("člen, kterému je kanál skrytý, se nepřipojí", "out", join("ch3", "out"), false)
+t("správce se připojí", "adm", join("ch1", "adm"), true)
+t("čas musí být čas serveru", "me", join("ch1", "me", { ts: 5, n: "X" }), false)
+t("cizí pole se zamítnou", "me", join("ch1", "me", { ts: SV, n: "X", admin: true }), false)
+t("jméno do 60 znaků", "me", join("ch1", "me", { ts: SV, n: "x".repeat(61) }), false)
+t("člen se z hovoru odepíše", "jan", { op: "set", path: "chat/calls/ch1/p/jan", value: null }, true)
+t("člen nemůže odepsat jiného", "me", { op: "set", path: "chat/calls/ch1/p/jan", value: null }, false)
+t("správce uklidí cizí zbytek", "adm", { op: "set", path: "chat/calls/ch1/p/jan", value: null }, true)
+t("na uzel p/{uid} nejde zapsat cokoli přes celý hovor", "me", { op: "set", path: "chat/calls/ch1", value: { p: { me: { ts: SV } } } }, false)
+ok("hovor místnosti čte člen s přístupem", rd("me", "ch1"), true)
+ok("hovor místnosti nečte člen bez přístupu", rd("out", "ch3"), false)
+t("oznámení o hovoru lze založit", "me", { op: "set", path: "chat/inbox/jan/n1", value: { kind: "call", from: "me", rid: "ch1", ts: SV, s: "", rn: "# K", read: false } }, true)
+t("neznámý typ oznámení se zamítne", "me", { op: "set", path: "chat/inbox/jan/n2", value: { kind: "ring", from: "me", rid: "ch1", ts: SV, s: "", rn: "# K", read: false } }, false)
+console.log(fails ? `\n${fails} selhalo` : "\nVšechny kontroly prošly"); process.exit(fails ? 1 : 0)

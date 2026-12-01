@@ -2,7 +2,7 @@
    Data (zprávy) se nikdy nekešují, jdou vždy ze serveru. */
 importScripts("version.js")
 const CACHE = "10chat-shell-" + (globalThis.TEN_VERSION?.version || "0")
-const SHELL = ["./", "index.html", "style.css", "app.js", "util.js", "media.js", "feed.js", "glass.js", "firebase.js", "version.js", "manifest.webmanifest", "icons/icon-192.png"]
+const SHELL = ["./", "index.html", "style.css", "app.js", "util.js", "media.js", "feed.js", "call.js", "glass.js", "firebase.js", "version.js", "manifest.webmanifest", "icons/icon-192.png"]
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting() })
 self.addEventListener("activate", e => {

@@ -3,6 +3,7 @@ import { syncTabbar } from "./glass.js"
 import * as F from "./firebase.js"
 import * as M from "./media.js"
 import { createFeed } from "./feed.js"
+import { createCall } from "./call.js"
 import { esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
 
 const R = p => F.ref(F.db, "chat/" + p)
@@ -93,10 +94,11 @@ const roomTitle = r => (r.type === "channel" ? "# " : "") + r.name
 const muted = rid => !!S.prefs.muted?.[rid]
 const feedMuteKey = aid => "f_" + aid   // ztlumení zdi akce; stejný klíč čte i server (functions/chat.js)
 const notifMuted = n => muted(n.aid ? feedMuteKey(n.aid) : n.rid)
-const NOTIF_KIND = { mention: "vás zmínil/a", reply: "odpověděl/a na vaši zprávu", thread: "napsal/a ve vlákně, které sledujete", comment: "okomentoval/a váš příspěvek" }
+const NOTIF_KIND = { mention: "vás zmínil/a", reply: "odpověděl/a na vaši zprávu", thread: "napsal/a ve vlákně, které sledujete", comment: "okomentoval/a váš příspěvek", call: "zahájil/a hovor v" }
 const readOf = rid => S.reads[rid] ?? S.users[S.uid]?.joinedAt ?? S.bootTs
 const unreadRoom = r => !muted(r.id) && (r.lastAt || 0) > readOf(r.id) && r.lastBy !== S.uid && !(S.rid === r.id && document.visibilityState === "visible")
-const inboxArr = () => Object.entries(S.inbox).map(([id, n]) => ({ id, ...n })).sort((a, b) => (b.ts || 0) - (a.ts || 0))
+// oznámení o hovoru platí, jen dokud hovor běží (potom už nemá smysl a nezvyšuje počet nepřečtených)
+const inboxArr = () => Object.entries(S.inbox).map(([id, n]) => ({ id, ...n })).filter(n => n.kind !== "call" || Call.live(n.rid)).sort((a, b) => (b.ts || 0) - (a.ts || 0))
 const mentionCount = rid => inboxArr().filter(n => !n.read && n.rid === rid && n.kind === "mention").length
 const unreadInbox = () => inboxArr().filter(n => !n.read).length
 
@@ -181,6 +183,7 @@ async function bootstrap(u) {
   showScreen("app")
   renderChrome()
   registerSw().then(syncDevicePush)
+  Call.init()
   startVersionCheck()
   S.ready.all = true
 }
@@ -189,7 +192,7 @@ async function bootstrap(u) {
 // Odběry dat
 // ═══════════════════════════════════════════════════════════════════
 function listen() {
-  F.onValue(R("rooms"), s => { S.rooms = s.val() || {}; S.ready.rooms = true; renderRooms(); renderHead(); renderTabbar(); route(true); trackDelivered() })
+  F.onValue(R("rooms"), s => { S.rooms = s.val() || {}; S.ready.rooms = true; renderRooms(); renderHead(); renderTabbar(); route(true); trackDelivered(); Call.watch() })
   F.onValue(R("roles"), s => { S.roles = s.val() || {}; if (S.rid) renderChrome() })
   F.onValue(R("roleUsers"), s => { S.roleUsers = s.val() || {} })
   F.onValue(R("users"), s => { S.users = s.val() || {}; renderRooms(); renderMembers(); renderMe(); if (S.rid) renderMessages(true) })
@@ -642,7 +645,7 @@ function roomRow(r) {
   const unread = unreadRoom(r), men = mentionCount(r.id), act = r.id === S.rid
   const icon = r.type === "thread" ? ic("threads") : (isRestricted(r) ? ic("lock") : ic("hash"))
   return `<button class="room${act ? " active" : ""}${unread ? " unread" : ""}${muted(r.id) ? " muted" : ""}" data-act="open-room" data-rid="${esc(r.id)}" ${act ? 'aria-current="page"' : ""}>
-    ${icon}<span class="room-n">${esc(r.name)}</span>${muted(r.id) ? ic("bellOff", "mute") : ""}${men ? `<span class="badge">${men}</span>` : (unread ? '<span class="dot" aria-label="Nepřečtené"></span>' : "")}</button>`
+    ${icon}<span class="room-n">${esc(r.name)}</span>${Call.live(r.id) ? `<span class="room-call" title="Probíhá hovor" aria-label="Probíhá hovor">${ic("phone")}</span>` : ""}${muted(r.id) ? ic("bellOff", "mute") : ""}${men ? `<span class="badge">${men}</span>` : (unread ? '<span class="dot" aria-label="Nepřečtené"></span>' : "")}</button>`
 }
 const isRestricted = ch => ch.own === true || Object.keys(ch.acc || {}).length > 0 || ROLE_KEYS.some(k => k !== "GUEST" && !ch.roles?.[k])
 
@@ -673,12 +676,14 @@ function renderHead() {
   el.innerHTML = `${back}<div class="head-main">${title}</div>${tabs}
     <div class="head-btns">
       ${room.type === "channel" && canWrite() ? `<button class="icon-btn" data-act="new-thread" aria-label="Nové vlákno" title="Nové vlákno">${ic("threads")}</button>` : ""}
+      ${Call.headBtn(S.rid)}
       <button class="icon-btn${pins ? " has" : ""}" data-act="pins" aria-label="Připnuté zprávy" title="Připnuté zprávy">${ic("pin")}</button>
       <button class="icon-btn" data-act="search" aria-label="Hledat ve zprávách" title="Hledat">${ic("search")}</button>
       <button class="icon-btn d-only${S.panel === "inbox" ? " on" : ""}" data-act="panel" data-panel="inbox" aria-label="Oznámení" title="Oznámení">${ic("bell")}${nIn ? `<b class="tb-badge">${nIn > 99 ? "99+" : nIn}</b>` : ""}</button>
       <button class="icon-btn d-only${S.panel === "members" ? " on" : ""}" data-act="panel" data-panel="members" aria-label="Členové" title="Členové">${ic("users")}</button>
       <button class="icon-btn" data-act="room-menu" aria-label="Další možnosti" title="Další možnosti">${ic("more")}</button>
     </div>`
+  const cb = $("#call-banner"); if (cb) cb.innerHTML = Call.banner(S.rid)
 }
 
 // ── Seznam zpráv ────────────────────────────────────────────────────
@@ -1602,7 +1607,7 @@ function localNotify(n) {
   const here = n.aid ? Feed.active && Feed.aid === n.aid : S.rid === n.rid
   if (document.visibilityState === "visible" && here) return
   const title = `${nameOf(n.from)} · ${n.rn || "10chat"}`
-  const body = n.s ? `${NOTIF_KIND[n.kind] ? NOTIF_KIND[n.kind] + ": " : ""}${n.s}` : (NOTIF_KIND[n.kind] || "nová zpráva")
+  const body = n.kind === "call" ? "zahájil/a hovor" : n.s ? `${NOTIF_KIND[n.kind] ? NOTIF_KIND[n.kind] + ": " : ""}${n.s}` : (NOTIF_KIND[n.kind] || "nová zpráva")
   const hash = n.aid ? `#/feed/${n.aid}${n.pid ? "/" + n.pid : ""}${n.pid && n.mid ? "/" + n.mid : ""}` : `#/${n.rid}${n.mid ? "/" + n.mid : ""}`
   const opts = { body, tag: n.id, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { hash } }
   try { (swReg ? swReg.showNotification(title, opts) : Promise.resolve(new Notification(title, opts))) } catch {}
@@ -1637,6 +1642,13 @@ const Feed = createFeed({
   rerenderSide: () => { renderRooms(); renderTabbar() }
 })
 
+const Call = createCall({
+  S, F, R, user: () => F.auth.currentUser,
+  nameOf, firstName, avatar, roleOf, memberOfUid, levelOf, levelFor, roomTitle, inboxArr, isTouch,
+  toast, openModal, closeModal,
+  rerender: () => { renderHead(); renderRooms() }
+})
+
 const ACTIONS = {
   login, logout,
   "close-modal": () => closeModal(),
@@ -1653,6 +1665,7 @@ const ACTIONS = {
   },
   "open-feed": () => { S.panel = "rooms"; setHash("#/feed") },
   ...Feed.actions,
+  ...Call.actions,
   panel: el => { S.panel = S.panel === el.dataset.panel ? "rooms" : el.dataset.panel; renderChrome() },
   "tab-room": el => { S.tab = el.dataset.tab; renderHead(); renderMessages(false, S.tab === "messages") },
   quick: quickDialog, settings: settingsDialog, search: searchDialog, pins: pinsDialog,

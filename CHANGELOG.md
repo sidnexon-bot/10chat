@@ -2,6 +2,15 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.2.0 (1. 12. 2026)
+Konferenční hovory (až 11 členů) přes LiveKit Cloud.
+- **Hovor v kanálu nebo vlákně.** Tlačítko se sluchátkem v záhlaví místnosti. Před vstupem se vybere mikrofon a kamera (s náhledem). Kdo hovor zahájí, ostatním členům s právem psát do místnosti přijde oznámení („zahájil/a hovor“, push i v aplikaci); oznámení platí, jen dokud hovor běží.
+- **Okno hovoru:** dlaždice účastníků (vlastní první, aktivní řečník s rámečkem, ikona ztlumeného mikrofonu, avatar při vypnuté kameře), mikrofon, kamera, přepnutí přední/zadní kamery (telefon), zavěšení. Mřížka se přizpůsobí počtu lidí i orientaci (11 se vejde na telefonu i počítači). Hovor jde zmenšit na lištu nahoře a vrátit se do chatu. Obnovování spojení, odblokování zvuku, displej zůstane svítit.
+- **Pravidla:** hovor jen pro členy (ne hosty) s právem psát do místnosti, nejvýše 11 lidí. Stejný člen na druhém zařízení hovor převezme. V místnosti i v seznamu kanálů je vidět, že hovor běží a kolik lidí v něm je, s tlačítkem Připojit se.
+- **Server:** funkce `chatCallToken` ověří člena a přístup do místnosti a vystaví krátkodobý token LiveKit (zvuk a obraz server 10men nevidí). Data: `/chat/calls/{rid}/p/{uid}` (kdo je v hovoru), oznámení typu `call`.
+- Bez klíčů LiveKit v `functions/.env` je hovor vypnutý a tlačítko se nezobrazí.
+Pravidla databáze: `calls`, typ oznámení `call`. Nasazení: pravidla, funkce `chatCallToken` a `chatPush`, pak klient. Zapnutí hovorů: viz README (účet LiveKit Cloud, tři hodnoty do `functions/.env`).
+
 ## 2.1.1 (1. 12. 2026)
 Feed: jedna reakce na příspěvek.
 - Člen má na jeden příspěvek (komentář) jednu reakci: nová emoji nahradí předchozí, stejná ji zruší. Dřív se reakce nabalovaly.

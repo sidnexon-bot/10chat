@@ -75,6 +75,22 @@ const chat = {
       $other: { ".validate": false }
     }
   },
+  // konferenční hovory: kdo je právě v hovoru místnosti (p/{uid}); zapisuje se jen sám za sebe, členové s právem psát, host nikdy. Pryč se člen smí odepsat vždy, správce smí uklidit cizí zbytky.
+  calls: {
+    $rid: {
+      ".read": canRead("$rid"),
+      p: {
+        $uid: {
+          ".write": `${M} && ((auth.uid === $uid && (!newData.exists() || (${canWrite("$rid")} && ${ROLE} !== 'GUEST'))) || (${MOD} && !newData.exists()))`,
+          ".validate": "newData.hasChildren(['ts'])",
+          ts: { ".validate": "newData.val() === now" },
+          n: { ".validate": str(60, 0) },
+          $other: { ".validate": false }
+        }
+      },
+      $other: { ".validate": false }
+    }
+  },
   presence: {
     ".read": M,
     $uid: {
@@ -326,7 +342,7 @@ const chat = {
         // adresát oznámení označuje jako přečtené a maže; odesílatel zprávy smí založit nové oznámení jen pod svým jménem
         ".write": `${M} && (auth.uid === $uid || (!data.exists() && newData.child('from').val() === auth.uid))`,
         ".validate": "newData.hasChildren(['kind', 'from', 'rid', 'ts']) && newData.child('from').val() === (data.exists() ? data.child('from').val() : auth.uid) && newData.child('ts').val() === (data.exists() ? data.child('ts').val() : now)",
-        kind: { ".validate": "newData.val() === 'mention' || newData.val() === 'reply' || newData.val() === 'thread' || newData.val() === 'comment'" },
+        kind: { ".validate": "newData.val() === 'mention' || newData.val() === 'reply' || newData.val() === 'thread' || newData.val() === 'comment' || newData.val() === 'call'" },
         from: { ".validate": "newData.isString()" },
         rid: { ".validate": str(64) }, mid: { ".validate": str(64) }, aid: { ".validate": str(64) }, pid: { ".validate": str(64) },
         ts: { ".validate": num },

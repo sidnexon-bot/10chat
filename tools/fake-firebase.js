@@ -1,10 +1,10 @@
 // Falešný Firebase pro test klienta 10chat (v paměti).
 exports.APP = `export const initializeApp = () => ({})`
 exports.AUTH = `
-export const getAuth = () => ({})
+export const getAuth = () => ({ get currentUser() { return globalThis.__user } })
 export class GoogleAuthProvider {}
 export const signInWithPopup = async () => {}, signInWithRedirect = async () => {}, getRedirectResult = async () => null, signOut = async () => {}
-export const onAuthStateChanged = (a, cb) => { setTimeout(() => { const id = localStorage.getItem("__uid") || "uid_me", sd = JSON.parse(localStorage.getItem("__seed") || "{}"); cb({ uid: id, email: sd.chat?.users?.[id]?.email || "zdenek@10men.cz", displayName: id, getIdToken: async () => "tok" }) }, 0); return () => {} }`
+export const onAuthStateChanged = (a, cb) => { setTimeout(() => { const id = localStorage.getItem("__uid") || "uid_me", sd = JSON.parse(localStorage.getItem("__seed") || "{}"); cb(globalThis.__user = { uid: id, email: sd.chat?.users?.[id]?.email || "zdenek@10men.cz", displayName: id, getIdToken: async () => "tok:" + id }) }, 0); return () => {} }`
 exports.DB = `
 const tree = globalThis.__tree = JSON.parse(localStorage.getItem("__seed") || "{}")
 const log = globalThis.__mockLog = []
@@ -20,7 +20,7 @@ export const ref = (d, p = "") => ({ path: parts(p).join("/"), key: parts(p).at(
 export const query = (r, ...cs) => ({ ...r, cs })
 export const orderByKey = () => ({ t: "key" }), orderByChild = c => ({ t: "child", c }), limitToLast = n => ({ t: "last", n }), startAt = v => ({ t: "start", v }), endAt = v => ({ t: "end", v }), endBefore = v => ({ t: "before", v })
 export const serverTimestamp = () => ({ ".sv": "timestamp" }), increment = n => ({ ".sv": { increment: n } })
-export const onDisconnect = () => ({ set() { return Promise.resolve() }, remove() { return Promise.resolve() } })
+export const onDisconnect = () => ({ set() { return Promise.resolve() }, remove() { return Promise.resolve() }, cancel() { return Promise.resolve() } })
 const rows = q => { let v = getAt(tree, q.path); if (!v || typeof v !== "object") return []; let ks = Object.keys(v).sort(); for (const c of q.cs || []) { if (c.t === "start") ks = ks.filter(k => k >= c.v); if (c.t === "end") ks = ks.filter(k => k <= c.v); if (c.t === "before") ks = ks.filter(k => k < c.v); if (c.t === "last") ks = ks.slice(-c.n) } return ks.map(k => [k, v[k]]) }
 const snap = (q, val, key) => ({ key, val: () => clone(val) ?? null, exists: () => val != null, size: val && typeof val === "object" ? Object.keys(val).length : 0,
   forEach(cb) { if (val && typeof val === "object") for (const k of Object.keys(val).sort()) if (cb(snap(q, val[k], k))) return true; return false }, child: p => snap(q, getAt(val, p), parts(p).at(-1)), hasChildren: () => !!val && Object.keys(val).length > 0 })
