@@ -1,4 +1,5 @@
 // 10chat – chat skupiny 10men. Databáze i přihlášení jsou stejné jako v ostatních aplikacích (Firebase base-39f52).
+import { syncTabbar } from "./glass.js"
 import * as F from "./firebase.js"
 import * as M from "./media.js"
 import { createFeed } from "./feed.js"
@@ -569,6 +570,7 @@ function renderTabbar() {
   const nf = Feed.unreadCount(), on = k => k === "feed" ? Feed.active : (S.panel === k && !Feed.active)
   el.innerHTML = tabs.map(([k, i, l]) => `<button class="${on(k) ? "active" : ""}" data-act="tab" data-tab="${k}" ${on(k) ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${k === "inbox" && n ? `<b class="tb-badge">${n > 99 ? "99+" : n}</b>` : ""}${k === "feed" && nf ? `<b class="tb-badge">${nf > 99 ? "99+" : nf}</b>` : ""}</button>`).join("") +
     `<button data-act="settings">${ic("sliders")}<span>Nastavení</span></button>`
+  syncTabbar()
 }
 
 function renderHead() {

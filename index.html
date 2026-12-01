@@ -2,7 +2,7 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>10chat</title>
 <meta name="description" content="Chat skupiny 10men: kanály, vlákna, reakce, zmínky a oznámení.">
 <meta name="theme-color" content="#f2f2f7" id="theme-color">
@@ -19,6 +19,11 @@
   var q = /[?&]platform=(ios|android)/.exec(location.search), ua = navigator.userAgent || "";
   var apple = q ? q[1] === "ios" : /iPhone|iPad|iPod|Macintosh/.test(ua) && (/iPhone|iPad|iPod/.test(ua) || navigator.maxTouchPoints > 1);
   document.documentElement.setAttribute("data-platform", apple ? "apple" : "android");
+  if (apple && /iPhone|iPod/.test(ua)) {   // poloměr rohu displeje: lišta se v aplikaci na ploše zaoblí soustředně
+    var sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height);
+    var R = { "375x812": 39, "390x844": 47, "428x926": 47, "393x852": 55, "430x932": 55, "402x874": 62, "420x912": 62, "440x956": 62, "414x896": 41 }[sw + "x" + sh] || (sh >= 874 ? 62 : sh >= 852 ? 55 : sh >= 844 ? 47 : sh >= 812 ? 39 : 0);
+    if (R) document.documentElement.style.setProperty("--screen-r", R + "px");
+  }
   var t = "auto"; try { t = localStorage.getItem("10chat_theme") || "auto"; } catch (e) {}
   var dark = t === "dark" || (t === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
@@ -87,6 +92,10 @@
 <div id="pop-root"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script>
+/* iOS: žádné přibližování dvojklepem ani štípnutím */
+["gesturestart","gesturechange","gestureend"].forEach(function (e) { document.addEventListener(e, function (ev) { ev.preventDefault() }) });
+</script>
 <script src="version.js"></script>
 <script type="module" src="app.js"></script>
 </body>

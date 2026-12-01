@@ -241,7 +241,7 @@ export function createFeed(h) {
       <div class="fp-comments">
         ${hidden > 0 ? `<button class="fc-more" data-act="f-expand" data-pid="${esc(p.id)}">Zobrazit starší komentáře (${hidden})</button>` : ""}
         ${shown.map(c => commentHtml(p, c, cms)).join("")}
-        ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Napsat komentář…")}</div>` : ""}
+        ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Komentář…")}</div>` : ""}
       </div></article>`
   }
   function commentHtml(p, c, all, isReply) {
@@ -253,7 +253,7 @@ export function createFeed(h) {
       <button class="plain fc-av" data-act="profile" data-uid="${esc(c.uid)}" aria-label="Profil: ${esc(h.nameOf(c.uid))}">${h.avatar(c.uid, "sm")}</button>
       <div class="fc-main">
         <div class="fc-bubble"><button class="msg-name plain" data-act="profile" data-uid="${esc(c.uid)}">${esc(h.nameOf(c.uid))}</button>${roleChip(c.uid)}${textOf(c)}${mediaOf(c)}${imgsOf(c)}${rt.length ? reactChips(p.id, c.id, true) : ""}</div>
-        <div class="fc-meta">${h.canWrite() ? `<button class="fc-link${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}">Líbí se mi</button><button class="fc-link" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce">Reagovat</button><button class="fc-link" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(isReply ? c.parent : c.id)}" data-ru="${esc(c.uid)}">Odpovědět</button>` : ""}
+        <div class="fc-meta">${h.canWrite() ? `<button class="fc-link${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}">Líbí se mi</button><button class="fc-link" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce"><span class="fc-lbl">Reagovat</span>${ic("smile")}</button><button class="fc-link" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(isReply ? c.parent : c.id)}" data-ru="${esc(c.uid)}">Odpovědět</button>` : ""}
           <time>${esc(fmtRel(c.ts))}</time>${c.edited ? '<span class="edited">upraveno</span>' : ""}<button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
         ${replies.length && !open ? `<button class="fc-more" data-act="f-replies" data-cid="${esc(c.id)}">${ic("reply")} ${replies.length} ${plural(replies.length, "odpověď", "odpovědi", "odpovědí")}</button>` : ""}
         ${open ? `<div class="fc-replies">${replies.map(r => commentHtml(p, r, all, true)).join("")}</div>` : ""}
@@ -268,12 +268,11 @@ export function createFeed(h) {
     const c = isPost(k) ? "feed-comp" : "fcomp"
     return `<form class="${c}" data-ck="${esc(k)}" autocomplete="off" novalidate>
       <div class="ac hidden" data-ac="${esc(k)}" role="listbox" aria-label="Návrhy"></div>
-      ${isPost(k) ? `<div class="fcomp-top">${h.avatar(S.uid)}<span>Co je nového${st.aid && akceOf(st.aid) ? " u akce " + esc(akceOf(st.aid).name) : ""}?</span></div>` : ""}
       <div class="tray hidden" data-tray="${esc(k)}" aria-live="polite"></div>
       <div class="comp">
         <button type="button" class="icon-btn" data-act="f-at" data-ck="${esc(k)}" aria-label="Zmínit člena" title="Zmínit (@)">${ic("at")}</button>
         <button type="button" class="icon-btn" data-act="f-attach" data-ck="${esc(k)}" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button>
-        <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Napište příspěvek…")}" aria-label="${isPost(k) ? "Nový příspěvek" : "Komentář"}" enterkeyhint="${isPost(k) ? "enter" : "send"}"></textarea>
+        <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Co je nového?")}" aria-label="${isPost(k) ? "Nový příspěvek" : "Komentář"}" enterkeyhint="${isPost(k) ? "enter" : "send"}"></textarea>
         <button type="button" class="icon-btn" data-act="f-gif" data-ck="${esc(k)}" aria-label="Vložit GIF" title="GIF">${ic("sticker")}</button>
         <button type="submit" class="icon-btn send" aria-label="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}" title="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}">${ic("send")}</button>
       </div></form>`
