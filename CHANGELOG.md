@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.11.0 (2. 12. 2026)
+Zprávy s obrázky a GIFem bez bubliny, pole „Co je nového?“ bez karty.
+- **Chat:** zpráva, která obsahuje jen obrázky nebo jen GIF (bez textu, citace, odkazu a jiných příloh), se zobrazí bez bubliny, jen se zaoblenými rohy (třída `media-only`, stejně jako u samolepek). Obrázek má největší šířku 360 px (nejvýš 72 % obrazovky) a výšku 380 px; více obrázků tvoří mřížku stejné šířky. Zpráva s textem, odpovědí nebo souborem si bublinu nechává.
+- **Feed:** pole „Co je nového?“ už není v kartě: samo pole je karta stejné šířky a vzhledu jako příspěvky pod ním. Editor ankety má vlastní kartu nad ním.
+
 ## 2.10.0 (2. 12. 2026)
 Komentáře a odpovědi ve Feedu: tři úrovně a lišta jako u příspěvků.
 - **Třetí úroveň vlákna:** komentář, odpověď a odpověď na odpověď. Odpověď na odpověď se zanoří pod odpověď vlastní větví linie (oblouk od avataru odpovědi); odpověď na třetí úroveň se zařadí vedle ní (rodičem je odpověď druhé úrovně), takže se hlouběji nezanořuje. Oslovení čipem funguje beze změny. Smazání odpovědi smaže i její odpovědi. Starší hlubší větve se vykreslí zploštěně pod odpovědí.

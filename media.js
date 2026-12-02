@@ -76,7 +76,7 @@ export async function searchGifs(user, q, offset = 0) {
 
 // ── Vykreslení ──────────────────────────────────────────────────────
 export const attList = att => !att ? [] : (Array.isArray(att) ? att : Object.keys(att).sort().map(k => att[k])).filter(a => a && safeUrl(a.u))
-const kindOf = a => /^image\//.test(a.m || "") ? "image" : /^audio\//.test(a.m || "") ? "audio" : /^video\//.test(a.m || "") ? "video" : "file"
+export const kindOf = a => /^image\//.test(a.m || "") ? "image" : /^audio\//.test(a.m || "") ? "audio" : /^video\//.test(a.m || "") ? "video" : "file"
 
 export function attHtml(att) {
   const list = attList(att); if (!list.length) return ""

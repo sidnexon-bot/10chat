@@ -1184,8 +1184,8 @@ html[data-platform="android"] .pop.profile { background: var(--card); -webkit-ba
 .call-mini-open { min-height: 36px; }
 
 /* ── Příspěvky na zdi: samostatné karty a jedna lišta pod textem (vzor Facebook, tmavý režim) ── */
-.fpost, .feed-comp { background: var(--card); border-radius: min(var(--r-card), 18px); box-shadow: inset 0 0 0 1px var(--line); border-bottom: 0; padding: 12px 14px 4px; margin-bottom: 12px; }
-.feed-comp { padding-bottom: 12px; }
+.fpost { background: var(--card); border-radius: min(var(--r-card), 18px); box-shadow: inset 0 0 0 1px var(--line); border-bottom: 0; padding: 12px 14px 4px; margin-bottom: 12px; }
+.feed-comp { background: none; box-shadow: none; border-bottom: 0; padding: 0; margin-bottom: 12px; }   /* pole „Co je nového?“ je samo kartou stejné šířky jako příspěvky pod ním */
 .fp-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 2px 0; border-top: 1px solid var(--line); }
 .fp-btns { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .fb { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: var(--r-pill); color: var(--muted); font-size: 14px; }
@@ -1234,4 +1234,20 @@ button.fb:hover { background: var(--hover); }
 .fb.sm .ic { width: 20px; height: 20px; }
 .fc-bar .fp-rx { padding: 2px 0 2px 8px; }
 .fc-bar .fp-rx i { width: 20px; height: 20px; font-size: 12px; }
+
+/* Pole „Co je nového?“ jako karta (stejná šířka a vzhled jako příspěvky), anketa nad ním také */
+.feed-comp .comp { border-radius: min(var(--r-card), 18px); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); padding: 3px 6px 3px 14px; }
+.feed-comp .comp:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.feed-comp .poll-edit { padding: 12px 14px; margin-bottom: 8px; border-radius: min(var(--r-card), 18px); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.feed-comp .poll-edit.hidden { display: none; }
+
+/* Zpráva jen s obrázky nebo GIFem: bez bubliny, jen zaoblené rohy */
+.msg.media-only .bwrap .bubble { background: none; box-shadow: none; padding: 0; border-radius: 0; }
+.msg.media-only .atts { margin: 0; gap: 0; }
+.msg.media-only .att-grid, .msg.media-only .gif { border-radius: 16px; }
+.msg.media-only .gif { margin: 0; }
+.msg.media-only .att-grid.n1 { display: block; }
+.msg.media-only .att-grid.n1 .att-img { display: block; }
+.msg.media-only .att-grid.n1 .att-img img { width: auto; height: auto; max-width: min(72vw, 360px); max-height: 380px; object-fit: cover; }
+.msg.media-only .att-grid:not(.n1) { width: min(72vw, 360px); }
 

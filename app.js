@@ -782,6 +782,8 @@ function msgHtml(m, prev, next) {
   const text = m.text ? `<div class="msg-text">${renderText(m.text, textCtx())}</div>` : ""
   const media = M.attHtml(m.att) + M.gifHtml(m.gif) + M.stickerHtml(m.st)
   const stickerOnly = !!m.st && !m.text && !m.att && !m.gif && !m.ref && !m.replyTo
+  // jen obrázky nebo GIF bez textu, citace a odkazu: posílají se bez bubliny, jen se zaoblenými rohy
+  const mediaOnly = !stickerOnly && !m.text && !m.ref && !m.replyTo && !m.st && !imgs && (!!m.gif || (M.attList(m.att).length > 0 && M.attList(m.att).every(a => M.kindOf(a) === "image")))
   const orig = m.replyTo ? S.msgs.get(m.replyTo) : null
   const toMe = m.ru === S.uid, qName = toMe ? "vám" : nameOf(m.ru)
   const replyLine = m.replyTo ? `<div class="reply-line">${ic("reply")}<span>${mine ? (toMe ? "Odpovídáte sobě" : `Odpověď pro ${esc(nameOf(m.ru))}`) : (toMe ? "Odpověděl(a) vám" : `Odpověď pro ${esc(nameOf(m.ru))}`)}</span></div>` : ""
@@ -791,7 +793,7 @@ function msgHtml(m, prev, next) {
   const lastMine = mine && m.id === lastMineId
   const meta = pinned || m.edited || lastMine ? `<div class="msg-meta">${pinned}${m.edited ? `<span class="edited">upraveno</span>` : ""}${lastMine ? ticksHtml(m) : ""}</div>` : ""
   const head = !mine && !compact ? `<div class="msg-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(m.uid)}">${esc(nameOf(m.uid))}</button></div>` : ""
-  return `<article class="msg${compact ? " compact cont-prev" : ""}${contNext ? " cont-next" : ""}${mine ? " mine" : ""}${stickerOnly ? " sticker-only" : ""}${mentioned ? " mentioned" : ""}${m.replyTo ? " has-reply" : ""}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}" tabindex="0" aria-label="Zpráva od ${esc(nameOf(m.uid))}" title="${esc(fmtDay(m.ts))}, ${esc(fmtTime(m.ts))}">
+  return `<article class="msg${compact ? " compact cont-prev" : ""}${contNext ? " cont-next" : ""}${mine ? " mine" : ""}${stickerOnly ? " sticker-only" : ""}${mediaOnly ? " media-only" : ""}${mentioned ? " mentioned" : ""}${m.replyTo ? " has-reply" : ""}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}" tabindex="0" aria-label="Zpráva od ${esc(nameOf(m.uid))}" title="${esc(fmtDay(m.ts))}, ${esc(fmtTime(m.ts))}">
     ${mine ? "" : `<div class="msg-av">${contNext ? "" : `<button class="plain" data-act="profile" data-uid="${esc(m.uid)}" aria-label="Profil: ${esc(nameOf(m.uid))}">${avatar(m.uid, "sm")}</button>`}</div>`}
     <div class="msg-main">
       ${head}${replyLine}${quote}
