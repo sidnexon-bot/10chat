@@ -2,6 +2,13 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.6.1 (2. 12. 2026)
+Opravy po auditu aplikace (hovory, ikony).
+- **Minimalizovaný hovor:** zelená tečka v černém pruhu byla roztažená do elipsy, je zase kulatá.
+- **Chat v hovoru** už neukazuje prázdné řádky se jménem a časem; systémové záznamy o hovoru (zahájen, připojil se, odpojil se) se v panelu nezobrazují, v kanálu zůstávají jako červené řádky.
+- **Feed:** ztlumení oznámení z akce má ikonu amplionu (přeškrtnutého, když je ztlumeno), takže se nepletou se zvonkem Oznámení vedle.
+- **Feed:** odpověď na komentář má ikonu šipky místo bubliny (ta zůstává u Komentovat).
+
 ## 2.6.0 (2. 12. 2026)
 Hlavička stránek na telefonu jako v ostatních aplikacích 10men (10base, 10space).
 - **Nadpis stránky a pod ním název aplikace** (10chat s „chat“ v barvě aplikace) na všech čtyřech stránkách: Kanály, Feed, Oznámení, Členové. Dřív měly Kanály jen velké logo 10chat. Rozměry z 10base: nadpis 22 px (Apple tučně, Android obyčejně), podtitul 13 px.

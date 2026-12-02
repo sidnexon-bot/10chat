@@ -1199,7 +1199,7 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 @media (max-width: 420px) { .call-sch-row { grid-template-columns: 1fr 1fr; } .call-sch-row .fld:first-child { grid-column: 1 / -1; } }
 .call-mini { position: fixed; z-index: 85; left: 50%; transform: translateX(-50%); top: calc(var(--safe-t, 0px) + 8px); width: min(92vw, 420px); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-pill); background: #1d1d21; color: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .call-mini-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; font-size: 14px; }
-.call-mini-open span { color: rgba(255, 255, 255, .7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.call-mini-open span:not(.call-dot) { color: rgba(255, 255, 255, .7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .call-mini-open time { font-variant-numeric: tabular-nums; }
 .call-mini .call-dot { background: #34c759; }
 

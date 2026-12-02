@@ -569,7 +569,7 @@ export function createCall(h) {
     const n = overlay?.querySelector("#call-chat-n"); if (n) { n.textContent = c?.unread > 9 ? "9+" : c?.unread || ""; n.classList.toggle("hidden", !c?.unread) }
     if (!list || !c) return
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80
-    const arr = [...c.msgs.values()].sort((x, y) => String(x.id).localeCompare(String(y.id)))
+    const arr = [...c.msgs.values()].filter(m => !m.sys).sort((x, y) => String(x.id).localeCompare(String(y.id)))
     list.innerHTML = arr.map(m => `<div class="cs-msg${m.uid === S.uid ? " mine" : ""}"><b>${esc(m.uid === S.uid ? "Vy" : h.nameOf(m.uid))}</b><time>${esc(fmtTime(m.ts))}</time><div class="cs-t">${m.text ? h.msgText(m) : ""}${!m.text ? `<em>${esc(h.msgLabel(m))}</em>` : ""}</div></div>`).join("") || `<p class="cs-empty">Zatím žádné zprávy. Zprávy se píšou do kanálu ${esc(h.roomTitle(S.rooms[a.rid]))}.</p>`
     if (stick || !c.seen) list.scrollTop = list.scrollHeight
     c.seen = true

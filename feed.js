@@ -186,7 +186,7 @@ export function createFeed(h) {
     const el = $("#feed-head"); if (!el) return
     const a = akceOf(st.aid)
     const nIn = h.unreadInbox()
-    const muteBtn = a ? `<button class="icon-btn" data-act="f-mute" aria-pressed="${h.isFeedMuted(st.aid)}" aria-label="${h.isFeedMuted(st.aid) ? "Zrušit ztlumení oznámení" : "Ztlumit oznámení z této akce"}" title="${h.isFeedMuted(st.aid) ? "Zrušit ztlumení" : "Ztlumit oznámení"}">${ic(h.isFeedMuted(st.aid) ? "bellOff" : "bell")}</button>` : ""
+    const muteBtn = a ? `<button class="icon-btn" data-act="f-mute" aria-pressed="${h.isFeedMuted(st.aid)}" aria-label="${h.isFeedMuted(st.aid) ? "Zrušit ztlumení oznámení" : "Ztlumit oznámení z této akce"}" title="${h.isFeedMuted(st.aid) ? "Zrušit ztlumení" : "Ztlumit oznámení"}">${ic(h.isFeedMuted(st.aid) ? "megaOff" : "mega")}</button>` : ""
     const btns = `<div class="head-btns">${muteBtn}<button class="icon-btn d-only${S.panel === "inbox" ? " on" : ""}" data-act="panel" data-panel="inbox" aria-label="Oznámení" title="Oznámení">${ic("bell")}${nIn ? `<b class="tb-badge">${nIn > 99 ? "99+" : nIn}</b>` : ""}</button><button class="icon-btn d-only${S.panel === "members" ? " on" : ""}" data-act="panel" data-panel="members" aria-label="Členové" title="Členové">${ic("users")}</button></div>`
     const back = `<button class="icon-btn back" data-act="f-back" aria-label="Zpět na seznam akcí">${ic("back")}</button>`
     if (!a) { el.innerHTML = `${back}<div class="head-main"><div class="head-t"><h1>Feed</h1><p class="topic">Zeď každé akce: příspěvky, komentáře a reakce</p></div></div>${btns}`; return }
@@ -428,7 +428,7 @@ export function createFeed(h) {
         <div class="fc-bubble">${textOf(c)}${mediaOf(c)}${imgsOf(c)}</div>
         <div class="fc-meta">
           <button class="fa-btn${iLike(p.id, c.id) ? " on" : ""}" data-act="f-react" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" data-e="${LIKE}" aria-pressed="${iLike(p.id, c.id)}" aria-label="Líbí se mi" ${canW ? "" : "disabled"}>${ic("thumb")}</button>
-          ${canW ? `<button class="fa-btn" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(replyTo)}" data-ru="${esc(c.uid)}" aria-label="Odpovědět" title="Odpovědět">${ic("comment")}</button><button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}
+          ${canW ? `<button class="fa-btn" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(replyTo)}" data-ru="${esc(c.uid)}" aria-label="Odpovědět" title="Odpovědět">${ic("reply")}</button><button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}
           ${rxButton(p.id, c.id, "fc-rx")}</div>
         ${sub.length && !open ? `<button class="fc-more" data-act="f-replies" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="false">${ic("reply")} Zobrazit ${total} ${plural(total, "odpověď", "odpovědi", "odpovědí")}${ic("chevron")}</button>` : ""}
         ${sub.length && open ? `<div class="fc-replies">${sub.map(r => commentHtml(p, r, all, 1, c.id)).join("")}</div><button class="fc-more less" data-act="f-replies-hide" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="true">Skrýt odpovědi</button>` : ""}
