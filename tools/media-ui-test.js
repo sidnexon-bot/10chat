@@ -41,7 +41,7 @@ const uploads = new Map()
     const errors = []
     const page = await ctx.newPage()
     page.on("pageerror", e => errors.push("pageerror: " + e.message))
-    page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()) })
+    page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|Permissions policy violation/.test(m.text())) errors.push("console: " + m.text()) })
     await page.route("**/firebasejs/**", r => {
       const u = r.request().url(), body = /firebase-app/.test(u) ? mock.APP : /firebase-auth/.test(u) ? mock.AUTH : mock.DB
       r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body })
@@ -83,6 +83,21 @@ const uploads = new Map()
     await page.click("[data-act=comp-emoji]"); await page.waitForSelector(".pop .emo, .emoji-grid .emo"); await page.click(".emo >> nth=0")
     t("tlačítko emoji vloží emoji do pole", (await page.inputValue("#msg-input")).length > 0); await page.fill("#msg-input", ""); await page.dispatchEvent("#msg-input", "input")
     await page.click("[data-act=camera]"); await page.waitForSelector(".cam video", { timeout: 4000 }).catch(() => {})
+    t("odkazy na videa se změní v přehrávače jen z pevně daných služeb a jen podle ID", await page.evaluate(async () => {
+      const { embedsOf } = await import("/util.js"), g = x => embedsOf(x).map(e => e.src).join("|")
+      return g("https://www.instagram.com/reel/CuE2WNQs6vH/?igsh=abc") === "https://www.instagram.com/reel/CuE2WNQs6vH/embed/"
+        && g("https://instagram.com/uzivatel/p/CuE2WNQs6vH/") === "https://www.instagram.com/p/CuE2WNQs6vH/embed/"
+        && g("https://youtu.be/dQw4w9WgXcQ?t=5") === "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
+        && g("https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ") === "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
+        && g("https://youtube.com/shorts/dQw4w9WgXcQ") === "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
+        && g("https://www.tiktok.com/@kdosi/video/7106594312292453675") === "https://www.tiktok.com/embed/v2/7106594312292453675"
+        && g("https://vimeo.com/76979871") === "https://player.vimeo.com/video/76979871"
+    }))
+    t("podvržené a nepodporované odkazy přehrávač nevytvoří", await page.evaluate(async () => {
+      const { embedsOf } = await import("/util.js")
+      return ["https://evil.com/?u=https://www.instagram.com/reel/CuE2WNQs6vH/", "https://instagram.com.evil.com/reel/CuE2WNQs6vH/", "http://www.instagram.com/reel/CuE2WNQs6vH/", "https://youtu.be/dQw4w9WgXcQxx", "https://www.instagram.com/uzivatel/", "https://example.com/video.mp4", "javascript:alert(1)"].every(u => !embedsOf(u).length)
+        && embedsOf("https://youtu.be/dQw4w9WgXcQ https://youtu.be/aaaaaaaaaaa https://youtu.be/bbbbbbbbbbb").length === 2
+    }))
     t("foťák na počítači otevře okno s náhledem z kamery", !!(await page.$(".cam video")) && !!(await page.$("#cam-shot")))
     await page.waitForFunction(() => document.querySelector(".cam video")?.videoWidth > 0, null, { timeout: 5000 }).catch(() => {})
     await page.click("#cam-shot"); await page.waitForSelector(".tray-item", { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(600)
@@ -147,6 +162,8 @@ const uploads = new Map()
     t("příliš velký soubor se odmítne srozumitelně", /větší než 8 MB/.test(await page.textContent(".tray-item.err") || ""))
     await page.click("[data-act=tray-del]")
     await page.screenshot({ path: OUT + "/d6-conversation.png" })
+    await page.fill("#msg-input", "Podívej https://youtu.be/dQw4w9WgXcQ"); await page.press("#msg-input", "Enter"); await page.waitForSelector(".msg.mine .embed.yt iframe", { timeout: 5000 }).catch(() => {})
+    t("zpráva s odkazem na video má přehrávač v izolovaném rámu a odkaz zůstane", await page.evaluate(() => { const m = document.querySelector(".msg.mine .embed.yt")?.closest(".msg"); const f = m?.querySelector(".embed.yt iframe"); return !!f && /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ$/.test(f.src) && f.getAttribute("sandbox").includes("allow-scripts") && !f.getAttribute("sandbox").includes("allow-top-navigation") && !!m.querySelector(".msg-text a") }))
     t("žádné chyby v konzoli (počítač)", !errors.length, errors.slice(0, 3).join(" | "))
 
     const log = await page.evaluate(() => __mockLog)

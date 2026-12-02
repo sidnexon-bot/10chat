@@ -4,7 +4,7 @@ import * as F from "./firebase.js"
 import * as M from "./media.js"
 import { createFeed } from "./feed.js"
 import { createCall } from "./call.js"
-import { esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
+import { embedsHtml, placeholderWidth, esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
 
 const R = p => F.ref(F.db, "chat/" + p)
 const OWN_BASE = location.origin + location.pathname
@@ -798,7 +798,7 @@ function msgHtml(m, prev, next) {
     <div class="msg-main">
       ${head}${replyLine}${quote}
       <div class="bwrap${reactions.length ? " has-rx" : ""}">
-        <div class="bubble">${text}${media}${imgs}${m.ref ? refHtml(m.ref) : ""}</div>
+        <div class="bubble">${text}${media}${imgs}${embedsHtml(m.text)}${m.ref ? refHtml(m.ref) : ""}</div>
         ${reactions.length ? `<div class="reacts">${reactions.join("")}</div>` : ""}
       </div>
       ${meta}
@@ -880,6 +880,7 @@ function renderComposer(force) {
   const fin = $("#file-in"); if (fin) fin.addEventListener("change", () => { addFiles([...fin.files]); fin.value = "" })
   ta.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length && !S.editing) { e.preventDefault(); addFiles(fs) } })
   renderTray()
+  requestAnimationFrame(() => autosize(ta))   // až po rozložení: teprve pak je známa šířka pole
   if (S.editing || S.replyTo) ta.focus()
 }
 function saveDraft() { const ta = $("#msg-input"); if (ta && S.rid && !S.editing) { S.draft[S.rid] = ta.value } }
@@ -890,7 +891,7 @@ function autosize(ta) {
   const box = ta.closest(".composer .comp"); if (!box) return
   if (!ta.value) {
     box.classList.remove("multi"); fit()
-    if (ta.offsetParent && ta.clientWidth < 170) { box.classList.add("multi"); fit() }
+    if (ta.offsetParent && ta.clientWidth < placeholderWidth(ta) + 6) { box.classList.add("multi"); fit() }
     return
   }
   const cs = getComputedStyle(ta), one = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
@@ -1775,6 +1776,15 @@ $("#list").addEventListener("scroll", () => { pinned = atBottom(); if (pinned) {
 $("#list").addEventListener("load", e => { if (pinned && e.target.tagName === "IMG") { const l = $("#list"); l.scrollTop = l.scrollHeight } }, true)
 addEventListener("focus", markRead)
 addEventListener("hashchange", () => { closePop() })
+// Instagram po načtení sám pošle výšku obsahu: rám se přizpůsobí a zůstane-li seznam dole, zůstane dole
+addEventListener("message", e => {
+  if (e.origin !== "https://www.instagram.com") return
+  let d = e.data; if (typeof d === "string") { try { d = JSON.parse(d) } catch { return } }
+  const h = d && d.type === "MEASURE" ? Math.round(+d.details?.height) : 0; if (!(h >= 80 && h <= 2000)) return
+  const fr = [...document.querySelectorAll(".embed.ig iframe")].find(f => f.contentWindow === e.source); if (!fr) return
+  const sc = fr.closest("#list, .feed-scroll, .fs-scroll"), stick = !!sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120
+  fr.style.height = h + "px"; if (stick) sc.scrollTop = sc.scrollHeight
+})
 addEventListener("resize", () => { const ta = $("#msg-input"); if (ta) autosize(ta) })
 
 // ladicí a testovací přístup (jen čtení stavu)

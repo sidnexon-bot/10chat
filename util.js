@@ -153,6 +153,29 @@ export function imageUrls(text) {
   return urls.filter(u => IMG_RE.test(u)).slice(0, 3)
 }
 
+// Vložená videa a příspěvky (Instagram, YouTube, TikTok, Vimeo): adresa rámu se vždy skládá z ID, které odkaz obsahuje, nikdy se nepřebírá z textu.
+const EMBEDS = [
+  { cls: "ig", re: /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]{5,20})(?![\w-])/, src: m => `https://www.instagram.com/${m[1] === "reels" ? "reel" : m[1]}/${m[2]}/embed/` },
+  { cls: "yt", re: /^https:\/\/(?:www\.|m\.|music\.)?youtube\.com\/watch\?(?:[^\s#]*&)?v=([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
+  { cls: "yt", re: /^https:\/\/youtu\.be\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
+  { cls: "yt short", re: /^https:\/\/(?:www\.|m\.)?youtube\.com\/shorts\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
+  { cls: "tt", re: /^https:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/video\/(\d{8,25})(?!\d)/, src: m => `https://www.tiktok.com/embed/v2/${m[1]}` },
+  { cls: "vm", re: /^https:\/\/(?:www\.)?vimeo\.com\/(\d{6,12})(?!\d)/, src: m => `https://player.vimeo.com/video/${m[1]}` }
+]
+export function embedsOf(text) {
+  const out = [], seen = new Set()
+  for (const u of String(text || "").match(/https:\/\/[^\s<>"']+/g) || []) {
+    for (const e of EMBEDS) {
+      const m = e.re.exec(u); if (!m) continue
+      const src = e.src(m); if (!seen.has(src)) { seen.add(src); out.push({ cls: e.cls, src }) }
+      break
+    }
+    if (out.length >= 2) break
+  }
+  return out
+}
+export const embedsHtml = text => embedsOf(text).map(e => `<div class="embed ${e.cls}"><iframe src="${esc(e.src)}" loading="lazy" title="Náhled odkazu" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`).join("")
+
 // Úryvek bez značek pro náhledy, odpovědi a oznámení
 export function plainSnippet(text, ctx = {}, max = 140) {
   let s = String(text || "")
@@ -168,3 +191,12 @@ export function plainSnippet(text, ctx = {}, max = 140) {
 export const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms) } }
 export const clip = (s, n) => String(s || "").slice(0, n)
 export const fold = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+
+// Šířka zástupného textu pole (kolik místa potřebuje, aby se vešel na jeden řádek); pole pro psaní podle ní rozhoduje, jestli tlačítka dát vedle nebo pod text
+let _pw
+export function placeholderWidth(ta) {
+  const cs = getComputedStyle(ta), sp = (_pw ||= Object.assign(document.createElement("span"), { ariaHidden: "true" }))
+  Object.assign(sp.style, { position: "absolute", visibility: "hidden", whiteSpace: "nowrap", left: "-9999px", top: "0", font: cs.font, letterSpacing: cs.letterSpacing, textIndent: "0" })
+  sp.textContent = ta.placeholder || ""; if (!sp.isConnected) document.body.appendChild(sp)
+  return sp.getBoundingClientRect().width
+}

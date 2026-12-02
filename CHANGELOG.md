@@ -2,6 +2,13 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.0 (2. 12. 2026)
+Přehrávače odkazů na videa a oprava pole pro zprávu na telefonu.
+- **Náhled odkazů na videa:** odkaz na Instagram (příspěvek, reel, tv), YouTube (watch, youtu.be, Shorts), TikTok (adresa s `/video/…`) nebo Vimeo se v chatu i na zdi (příspěvky a komentáře) ukáže jako přehrávač přímo ve zprávě; odkaz zůstává v textu. Nejvýš dva přehrávače na zprávu, načítají se až při zobrazení (`loading="lazy"`).
+- **Bezpečnost:** adresa rámu se vždy skládá z ID, které odkaz obsahuje, a z pevně daného serveru služby (`embedsOf()` v `util.js`); podvržené adresy (cizí doména s adresou v parametru, `instagram.com.evil.com`, `http`) přehrávač nevytvoří. Rám je v `sandbox` bez přechodu horní stránky. Výška Instagramu se přizpůsobí obsahu (služba sama pošle výšku) a zůstane-li seznam dole, zůstane dole.
+- **Pole pro zprávu na telefonu:** na iPhonu se pole po vykreslení neřadilo správně a zástupný text zůstal oříznutý, mezera pod polem při psaní byla zbytečně velká. Nově o rozložení rozhoduje změřená šířka zástupného textu (tlačítka vedle, vejde-li se, jinak pod ním), tlačítka jsou na telefonu užší (32 px) a při psaní (klávesnice) odpadá mezera pro lištu domů.
+- Nepodporováno: krátké a sdílecí odkazy, které je potřeba nejdřív rozvinout (`instagram.com/share/…`, `vm.tiktok.com`, `fb.watch`); obecné náhledy stránek s titulkem a obrázkem by vyžadovaly serverovou funkci.
+
 ## 2.13.0 (2. 12. 2026)
 Foťák místo zavináče v polích pro psaní.
 - **Tlačítko foťáku** (ikona fotoaparátu) je v chatu, na zdi u příspěvku, komentáře i odpovědi na prvním místě skupiny tlačítek místo zavináče. Zmínka se píše dál klávesou @ (návrhy členů a kanálů zůstávají).
