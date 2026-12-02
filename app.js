@@ -1804,6 +1804,7 @@ function debugLayout(on) {
     box.textContent = [`10chat ${globalThis.TEN_VERSION?.version}  standalone=${navigator.standalone === true || matchMedia("(display-mode: standalone)").matches}`,
       `inner ${innerWidth}x${innerHeight}  outer ${outerWidth}x${outerHeight}  screen ${screen.width}x${screen.height}`,
       `visualViewport ${vv ? Math.round(vv.width) + "x" + Math.round(vv.height) + " top " + Math.round(vv.offsetTop) + " scale " + vv.scale : "-"}  docEl ${document.documentElement.clientHeight}  scrollY ${Math.round(scrollY)}`,
+      `kick ${window.__kick || 0}  vp-short ${document.documentElement.classList.contains("vp-short")}  lm ${document.documentElement.dataset.lm || "-"}`,
       `safe top ${ps.paddingTop} bottom ${ps.paddingBottom}   --app-h ${document.documentElement.style.getPropertyValue("--app-h")} --app-t ${document.documentElement.style.getPropertyValue("--app-t")}`,
       `vh ${probeH("100vh")} lvh ${probeH("100lvh")} svh ${probeH("100svh")} dvh ${probeH("100dvh")}  html ${r(document.documentElement)} body ${r(document.body)}`,
       `.app ${r($(".app"))}`, `.main ${r($(".main"))}`, `.list-wrap ${r($(".list-wrap"))}`, `#composer ${r($("#composer"))}`, `.comp ${r($(".comp"))}`].join("\n")
@@ -1819,7 +1820,20 @@ function syncShortVp() {
   pr.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) 0"
   if (!pr.isConnected) document.body.appendChild(pr)
   const cs = getComputedStyle(pr), top = parseFloat(cs.paddingTop) || 0, bot = parseFloat(cs.paddingBottom) || 0
-  document.documentElement.classList.toggle("vp-short", navigator.standalone === true && top > 0 && bot > 0 && Math.abs(screen.height - innerHeight - top) <= 3)
+  const short = navigator.standalone === true && top > 0 && bot > 0 && Math.abs(screen.height - innerHeight - top) <= 3
+  document.documentElement.classList.toggle("vp-short", short)
+  return short
+}
+// iOS po otevření a zavření klávesnice (a někdy hned po spuštění) zkrátí okno o stavový řádek a samo se nespraví. Krátká změna meta viewport přinutí WebKit okno přepočítat.
+let kickN = 0
+function kickViewport() {
+  if (!syncShortVp()) { kickN = 0; return }
+  if (kickN >= 4 || document.activeElement?.matches?.("textarea, input")) return
+  const m = document.querySelector('meta[name="viewport"]'); if (!m) return
+  kickN++; window.__kick = kickN
+  const orig = m.getAttribute("content")
+  m.setAttribute("content", orig + ", minimum-scale=1.0001")
+  setTimeout(() => { m.setAttribute("content", orig); setTimeout(() => { window.dispatchEvent(new Event("resize")); kickViewport() }, 250) }, 80)
 }
 // Rozměr viditelné plochy do CSS (--app-h, --app-t): na iPhonu je rozložení v aplikaci na ploše občas vyšší než viditelná plocha
 if (window.visualViewport) {
@@ -1833,6 +1847,10 @@ if (window.visualViewport) {
 // iOS: po zavření klávesnice někdy zůstane stránka posunutá a pod polem pro zprávu je prázdné místo; po odchodu z pole se vrátí na začátek
 const resetScroll = () => { const a = document.activeElement; if (a && a.matches?.("textarea, input")) return; if (scrollY || (window.visualViewport && visualViewport.offsetTop)) scrollTo(0, 0) }
 addEventListener("focusout", () => setTimeout(resetScroll, 150))
+addEventListener("focusout", () => setTimeout(() => { kickN = 0; kickViewport() }, 400))
+addEventListener("pageshow", () => setTimeout(() => { kickN = 0; kickViewport() }, 300))
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => { kickN = 0; kickViewport() }, 300) })
+setTimeout(kickViewport, 800)
 window.visualViewport?.addEventListener("resize", () => setTimeout(resetScroll, 50))
 // Instagram po načtení sám pošle výšku obsahu: rám se přizpůsobí a zůstane-li seznam dole, zůstane dole
 addEventListener("message", e => {

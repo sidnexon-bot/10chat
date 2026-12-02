@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.7 (2. 12. 2026)
+Okno chatu na iPhonu se po zavření klávesnice zase zkrátí.
+- Zkouška z 2.14.6 ukázala, že režimy B a C dají chatu plnou výšku okna, ale po otevření a zavření klávesnice se okno zase zkrátí o stavový řádek. Jde o chování iOS (okno se přepočítá špatně), ne o rozložení.
+- **Oprava:** zjistí-li aplikace v aplikaci na ploše zkrácené okno (`innerHeight` + horní bezpečná oblast = výška obrazovky), krátce změní meta viewport, což přinutí WebKit okno přepočítat, a to nejvýš čtyřikrát za sebou. Spouští se po spuštění, po opuštění pole pro psaní, po návratu do aplikace a po zobrazení stránky. Ve správném okně se nic nemění. Diagnostika ukazuje počet pokusů (`kick`) a režim (`lm`).
+
 ## 2.14.6 (2. 12. 2026)
 Zkouška rozložení chatu: mezera je jen v chatu, jinde (seznam, Feed) je spodní hrana v pořádku.
 - Seznam kanálů a Feed jsou běžná posouvaná stránka (`html`/`body` bez `overflow:hidden`, `.app` statická), chat je pevná vrstva přes celé okno (`position:fixed`, `overflow:hidden`). Právě v chatu hlásil iPhone okno nižší o stavový řádek.
