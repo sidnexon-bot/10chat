@@ -55,6 +55,8 @@ const seed = {
   t("zkrácené okno: 2. až 4. pokus přepnul viewport-fit, 1. ne", s.log.filter(x => /viewport-fit=auto/.test(x)).length === 3 && s.log.filter(x => /minimum-scale/.test(x)).length === 4, JSON.stringify(s.log.length))
   // 2) psaní: při zaměřeném poli se nic nemění
   await p.click("#panel-rooms .room:not(.feed-row) >> nth=0"); await p.waitForSelector("#msg-input"); await p.waitForTimeout(400)
+  const geo = await p.evaluate(() => { const a = getComputedStyle(document.querySelector(".app")), c = document.querySelector("#composer").getBoundingClientRect(); return { pos: a.position, gap: Math.round(innerHeight - c.bottom) } })
+  t("chat v konverzaci je absolutní vrstva a pole pro zprávu leží u dolního okraje okna", geo.pos === "absolute" && geo.gap >= 0 && geo.gap <= 12, JSON.stringify(geo))
   await p.focus("#msg-input")
   const before = (await st(p)).log.length
   await p.evaluate(() => dispatchEvent(new Event("pageshow"))); await p.waitForTimeout(900)

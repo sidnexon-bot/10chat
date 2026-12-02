@@ -1306,11 +1306,9 @@ button.fb:hover { background: var(--hover); }
 .composer .comp textarea, .feed-comp .comp textarea, .fcomp .comp textarea { min-height: 38px; }
 html.vp-short { --safe-b: 0px; }   /* viz syncShortVp v app.js */
 
-/* Zkouška rozložení chatu na iPhonu (Nastavení): A = bez overflow:hidden, B = chat jako běžná stránka (jako seznam kanálů), C = absolutní umístění místo fixního */
+/* iPhone: chat je absolutně umístěná vrstva, ne pevná (position: fixed). Ověřeno na iPhonu 2. 12. 2026: s pevným umístěním zůstane po klávesnici okno zkrácené o stavový řádek,
+   s absolutním ho přepočet (kickViewport v app.js) opraví. */
 @media (max-width: 768px) {
-  html[data-lm="1"], html[data-lm="1"] body { overflow: visible; }
-  html[data-lm="2"]:has(.app[data-view="room"]), html[data-lm="2"]:has(.app[data-view="room"]) body { height: auto; min-height: 100%; overflow: visible; overscroll-behavior: auto; }
-  html[data-lm="2"] .app[data-view="room"] { position: relative; inset: auto; height: 100vh; height: 100dvh; }
-  html[data-lm="3"] .app[data-view="room"] { position: absolute; }
+  .app[data-view="room"] { position: absolute; }
 }
 

@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.9 (2. 12. 2026)
+Mezera pod polem pro zprávu na iPhonu: opraveno umístěním chatu.
+- Zkouška na iPhonu: s pevným umístěním chatu (`position: fixed`) zůstalo okno po klávesnici zkrácené (kick 4, vp-short true), s absolutním (režim C) ho přepočet z 2.14.8 opravil (kick 2, vp-short false). Absolutní umístění je teď výchozí na telefonu.
+- Zkouška rozložení A/B/C z Nastavení odstraněna (včetně `data-lm`); diagnostika zůstává.
+- Test `viewport-kick-test.js` kontroluje i umístění chatu (13 kontrol), `feed-ui-test.js` očekává absolutní umístění.
+
 ## 2.14.8 (2. 12. 2026)
 Zkrácené okno na iPhonu po klávesnici: druhý způsob přepočtu a test.
 - Přepočet z 2.14.7 mění jen měřítko. Další pokusy (2. až 4.) navíc krátce přepnou `viewport-fit` (cover, auto, cover), čímž WebKit znovu spočítá i bezpečné oblasti okna. Po každém pokusu se meta viewport vrátí na původní hodnotu.
