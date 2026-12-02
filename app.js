@@ -1583,6 +1583,9 @@ function settingsDialog() {
     <h3 class="sec2">Ladění</h3>
     <div class="set-row"><div><b>Diagnostika rozložení</b><small>Ukáže rozměry plochy a barevné čáry okrajů. Pro hledání chyb zobrazení; pošlete mi snímek obrazovky.</small></div>
       <button class="switch${lsGet("10chat_debug") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_debug") === "1"}" data-act="debug-toggle" aria-label="Diagnostika rozložení"><i></i></button></div>
+    <h3 class="sec2">Zkouška rozložení chatu (iPhone)</h3>
+    <div class="seg wide" role="radiogroup" aria-label="Režim rozložení">${[["", "Výchozí"], ["1", "A"], ["2", "B"], ["3", "C"]].map(([k, l]) => `<button role="radio" aria-checked="${(lsGet("10chat_lm") || "") === k}" class="${(lsGet("10chat_lm") || "") === k ? "on" : ""}" data-act="lm-set" data-v="${k}">${l}</button>`).join("")}</div>
+    <p class="ver" style="text-align:left">Zkouška příčiny mezery pod polem pro zprávu. Po klepnutí se aplikace načte znovu. B nastaví chat jako běžnou stránku (jako seznam kanálů).</p>
     <h3 class="sec2">Další aplikace 10men</h3>
     <div class="links">${[["10base", "https://app.10men.cz"], ["10space", "https://space.10men.cz"], ["10korun", "https://cash.10men.cz"], ["Marek", "https://marek.10men.cz"]].map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(n)}${ic("external")}</a>`).join("")}</div>
     ${isMod() ? `<h3 class="sec2">Správa</h3><div class="links"><button class="btn" data-act="new-channel">Nový kanál</button><button class="btn" data-act="manage-roles">Správa rolí</button></div>` : ""}
@@ -1752,6 +1755,7 @@ const ACTIONS = {
   camera: () => M.takePhoto({ fileInput: $("#file-in"), openModal, closeModal, toast, onFile: f => addFiles([f]) }),
   "comp-emoji": el => openEmojiPicker(el, null, e => { const ta = $("#msg-input"); if (!ta) return; const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + e + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); ta.dispatchEvent(new Event("input")) }, "Emoji"),
   "media-pick": el => openMediaPicker(el),
+  "lm-set": el => { lsSet("10chat_lm", el.dataset.v || ""); location.reload() },
   "debug-toggle": el => { const on = lsGet("10chat_debug") !== "1"; lsSet("10chat_debug", on ? "1" : ""); el.classList.toggle("on", on); el.setAttribute("aria-checked", on); debugLayout(on) },
   "tray-del": el => { const l = S.pend[S.rid] || [], i = l.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = l.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl); if (!l.length) delete S.pend[S.rid]; renderTray() } },
   lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
@@ -1781,6 +1785,7 @@ $("#list").addEventListener("scroll", () => { pinned = atBottom(); if (pinned) {
 $("#list").addEventListener("load", e => { if (pinned && e.target.tagName === "IMG") { const l = $("#list"); l.scrollTop = l.scrollHeight } }, true)
 addEventListener("focus", markRead)
 addEventListener("hashchange", () => { closePop() })
+document.documentElement.dataset.lm = lsGet("10chat_lm") || ""   // zkouška rozložení chatu (viz style.css, data-lm)
 // Diagnostika rozložení (Nastavení, Ladění): rozměry plochy, bezpečné oblasti a barevné čáry okrajů aplikace (červená), pole pro zprávu (zelená) a dolního okraje rozložení (azurová)
 let dbgTimer = null
 function debugLayout(on) {

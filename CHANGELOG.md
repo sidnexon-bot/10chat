@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.6 (2. 12. 2026)
+Zkouška rozložení chatu: mezera je jen v chatu, jinde (seznam, Feed) je spodní hrana v pořádku.
+- Seznam kanálů a Feed jsou běžná posouvaná stránka (`html`/`body` bez `overflow:hidden`, `.app` statická), chat je pevná vrstva přes celé okno (`position:fixed`, `overflow:hidden`). Právě v chatu hlásil iPhone okno nižší o stavový řádek.
+- **Nastavení, Zkouška rozložení chatu (iPhone):** výchozí, A (bez `overflow:hidden`), B (chat jako běžná stránka, stejná konfigurace jako seznam kanálů) a C (absolutní místo fixního umístění). Po volbě se aplikace načte znovu; atribut `data-lm` na `html`. Slouží k určení příčiny; po ověření se z funkčního režimu udělá výchozí a ostatní se odstraní.
+
 ## 2.14.5 (2. 12. 2026)
 Mezera pod polem pro zprávu v aplikaci na ploše iPhonu: příčina určena.
 - **Příčina:** v aplikaci na ploše (iOS) je okno webu o výšku stavového řádku nižší než obrazovka (793 místo 852 px); dolních 59 px je mimo web (nativní oblast, do které se nedá kreslit; zkouška roztažení rozložení na celou obrazovku ukázala, že se ořízne). Pole pro zprávu tedy končí o tolik výš a navíc se počítalo s dolní bezpečnou oblastí (lištou domů), která v okně webu vůbec není.
