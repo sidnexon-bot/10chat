@@ -155,26 +155,26 @@ export function imageUrls(text) {
 
 // Vložená videa a příspěvky (Instagram, YouTube, TikTok, Vimeo): adresa rámu se vždy skládá z ID, které odkaz obsahuje, nikdy se nepřebírá z textu.
 const EMBEDS = [
-  { cls: "ig", re: /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]{5,20})(?![\w-])/, src: m => `https://www.instagram.com/${m[1] === "reels" ? "reel" : m[1]}/${m[2]}/embed/` },
-  { cls: "yt", re: /^https:\/\/(?:www\.|m\.|music\.)?youtube\.com\/watch\?(?:[^\s#]*&)?v=([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
-  { cls: "yt", re: /^https:\/\/youtu\.be\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
-  { cls: "yt short", re: /^https:\/\/(?:www\.|m\.)?youtube\.com\/shorts\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
-  { cls: "tt", re: /^https:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/video\/(\d{8,25})(?!\d)/, src: m => `https://www.tiktok.com/embed/v2/${m[1]}` },
-  { cls: "vm", re: /^https:\/\/(?:www\.)?vimeo\.com\/(\d{6,12})(?!\d)/, src: m => `https://player.vimeo.com/video/${m[1]}` }
+  { cls: "ig", label: "Otevřít na Instagramu", re: /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]{5,20})(?![\w-])/, src: m => `https://www.instagram.com/${m[1] === "reels" ? "reel" : m[1]}/${m[2]}/embed/` },
+  { cls: "yt", label: "Otevřít na YouTube", re: /^https:\/\/(?:www\.|m\.|music\.)?youtube\.com\/watch\?(?:[^\s#]*&)?v=([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
+  { cls: "yt", label: "Otevřít na YouTube", re: /^https:\/\/youtu\.be\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
+  { cls: "yt short", label: "Otevřít na YouTube", re: /^https:\/\/(?:www\.|m\.)?youtube\.com\/shorts\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
+  { cls: "tt", label: "Otevřít na TikToku", re: /^https:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/video\/(\d{8,25})(?!\d)/, src: m => `https://www.tiktok.com/embed/v2/${m[1]}` },
+  { cls: "vm", label: "Otevřít na Vimeu", re: /^https:\/\/(?:www\.)?vimeo\.com\/(\d{6,12})(?!\d)/, src: m => `https://player.vimeo.com/video/${m[1]}` }
 ]
+const embedOf = u => { for (const e of EMBEDS) { const m = e.re.exec(u); if (m) return { cls: e.cls, label: e.label, src: e.src(m), url: u } } return null }
 export function embedsOf(text) {
   const out = [], seen = new Set()
   for (const u of String(text || "").match(/https:\/\/[^\s<>"']+/g) || []) {
-    for (const e of EMBEDS) {
-      const m = e.re.exec(u); if (!m) continue
-      const src = e.src(m); if (!seen.has(src)) { seen.add(src); out.push({ cls: e.cls, src }) }
-      break
-    }
+    const e = embedOf(u); if (!e || seen.has(e.src)) continue
+    seen.add(e.src); out.push(e)
     if (out.length >= 2) break
   }
   return out
 }
-export const embedsHtml = text => embedsOf(text).map(e => `<div class="embed ${e.cls}"><iframe src="${esc(e.src)}" loading="lazy" title="Náhled odkazu" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`).join("")
+// zpráva (příspěvek, komentář) je jen odkaz (odkazy) na video: ukáže se samotné video bez bubliny a bez textu odkazu
+export const embedOnly = text => { const t = String(text || "").trim().split(/\s+/).filter(Boolean); return t.length > 0 && t.length <= 2 && t.every(u => !!embedOf(u)) }
+export const embedsHtml = text => embedsOf(text).map(e => `<div class="embed-wrap"><div class="embed ${e.cls}"><iframe src="${esc(e.src)}" loading="lazy" title="Náhled odkazu" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><a class="embed-src" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${e.label}</a></div>`).join("")
 
 // Úryvek bez značek pro náhledy, odpovědi a oznámení
 export function plainSnippet(text, ctx = {}, max = 140) {

@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.1 (2. 12. 2026)
+Samotné video bez bubliny a bez záhlaví Instagramu.
+- **Zpráva jen s odkazem na video** (nebo dvěma) se v chatu i na zdi zobrazí jako samotné video se zaoblenými rohy: bez bubliny a bez textu odkazu. Pod ním je malý odkaz „Otevřít na Instagramu“ (YouTube, TikToku, Vimeu) na původní zdroj. Zpráva s vlastním textem si bublinu nechává a video je v ní. Funkce `embedOnly()` v `util.js`.
+- **Instagram:** přehrávač se ořízne, aby byl vidět jen obraz: záhlaví (54 px) se posune mimo rám a zápatí (lajky, komentář; asi 155 px) se odřízne. Poměr stran rámu se nastaví podle výšky obsahu, kterou služba sama pošle (`MEASURE`). Záhlaví a zápatí jsou součástí přehrávače Instagramu, takže jde o ořez, ne o nastavení; změní-li Instagram jejich výšku, ořez je potřeba doladit.
+
 ## 2.14.0 (2. 12. 2026)
 Přehrávače odkazů na videa a oprava pole pro zprávu na telefonu.
 - **Náhled odkazů na videa:** odkaz na Instagram (příspěvek, reel, tv), YouTube (watch, youtu.be, Shorts), TikTok (adresa s `/video/…`) nebo Vimeo se v chatu i na zdi (příspěvky a komentáře) ukáže jako přehrávač přímo ve zprávě; odkaz zůstává v textu. Nejvýš dva přehrávače na zprávu, načítají se až při zobrazení (`loading="lazy"`).

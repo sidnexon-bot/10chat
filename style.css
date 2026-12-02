@@ -1274,13 +1274,19 @@ button.fb:hover { background: var(--hover); }
   .fs-foot:focus-within { padding-bottom: 8px; }
 }
 
-/* Náhledy odkazů (Instagram, YouTube, TikTok, Vimeo): přehrávač přímo ve zprávě */
-.embed { display: block; margin-top: 6px; border-radius: 16px; overflow: hidden; background: var(--fill); width: min(72vw, 360px); max-width: 100%; }
+/* Náhledy odkazů (Instagram, YouTube, TikTok, Vimeo): přehrávač přímo ve zprávě, u Instagramu bez jeho záhlaví a zápatí */
+.embed-wrap { margin-top: 6px; width: min(72vw, 360px); max-width: 100%; }
+.embed { display: block; position: relative; border-radius: 16px; overflow: hidden; background: #000; width: 100%; }
 .embed iframe { display: block; width: 100%; height: 100%; border: 0; }
-.embed.ig { background: #fff; }
-.embed.ig iframe { height: 620px; }
-.embed.yt, .embed.vm { width: min(78vw, 420px); aspect-ratio: 16 / 9; }
-.embed.yt.short { width: min(60vw, 260px); aspect-ratio: 9 / 16; }
-.embed.tt { width: min(72vw, 325px); aspect-ratio: 325 / 740; }
-.bubble .embed { margin-top: 6px; }
-
+.embed.ig { aspect-ratio: 4 / 5; }
+.embed.ig iframe { position: absolute; left: 0; top: -54px; height: calc(100% + 54px + 150px); }   /* záhlaví Instagramu zajede nahoru, zápatí dolů a ořízne se */
+.embed-wrap:has(.embed.yt), .embed-wrap:has(.embed.vm) { width: min(78vw, 420px); }
+.embed.yt, .embed.vm { aspect-ratio: 16 / 9; }
+.embed-wrap:has(.embed.short) { width: min(60vw, 260px); }
+.embed.yt.short { aspect-ratio: 9 / 16; }
+.embed-wrap:has(.embed.tt) { width: min(72vw, 325px); }
+.embed.tt { aspect-ratio: 325 / 740; }
+.embed-src { display: inline-block; margin: 3px 4px 0; color: var(--muted); font-size: 12px; line-height: 16px; text-decoration: none; }
+.embed-src:hover { text-decoration: underline; }
+.msg.media-only .embed-wrap { margin-top: 0; }
+.msg.mine .bubble .embed-src { color: inherit; opacity: .8; }

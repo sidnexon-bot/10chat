@@ -1,7 +1,7 @@
 // Feed: zeď každé akce z /akce (kromě zkoušek). Příspěvky, komentáře s odpovědmi (jedna úroveň, jako na Facebooku) a reakce.
 // Data: /chat/feed/posts/{akce}/{příspěvek}, comments/{akce}/{příspěvek}/{komentář}, reactions/{akce}/{příspěvek}/{cíl}/{emoji}/{uid},
 // meta/{akce} (poslední aktivita a počet příspěvků pro seznam), reads/{uid}/{akce}. Přílohy jdou přes funkci chatUpload (?kind=feed&aid=…).
-import { embedsHtml, placeholderWidth, esc, $, $$, ic, fmtRel, fmtTime, plural, renderText, imageUrls, clip, fold } from "./util.js"
+import { embedsHtml, embedOnly, placeholderWidth, esc, $, $$, ic, fmtRel, fmtTime, plural, renderText, imageUrls, clip, fold } from "./util.js"
 import * as M from "./media.js"
 
 const PAGE = 15
@@ -303,7 +303,7 @@ export function createFeed(h) {
       <header class="fp-head"><button class="plain" data-act="profile" data-uid="${esc(p.uid)}" aria-label="Profil: ${esc(h.nameOf(p.uid))}">${h.avatar(p.uid)}</button>
         <div class="fp-who"><button class="msg-name plain" data-act="profile" data-uid="${esc(p.uid)}">${esc(h.nameOf(p.uid))}</button><span class="sep" aria-hidden="true">·</span><time datetime="${p.ts ? new Date(p.ts).toISOString() : ""}" title="${esc(fullTime(p.ts))}">${esc(relShort(p.ts))}</time>${p.edited ? '<span class="sep" aria-hidden="true">·</span><span class="edited">upraveno</span>' : ""}</div>
         <button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button></header>
-      <div class="fp-body">${textOf(p)}${mediaOf(p)}${imgs}${embedsHtml(p.text)}</div>
+      <div class="fp-body">${embedOnly(p.text) ? "" : textOf(p)}${mediaOf(p)}${imgs}${embedsHtml(p.text)}</div>
       ${pollHtml(p)}
       ${postBar(p, n)}
       ${phone() ? "" : `<div class="fp-comments">
@@ -414,7 +414,7 @@ export function createFeed(h) {
       <button class="plain fc-av" data-act="profile" data-uid="${esc(c.uid)}" aria-label="Profil: ${esc(h.nameOf(c.uid))}">${h.avatar(c.uid, "sm")}</button>
       <div class="fc-main">
         <div class="fc-head"><button class="msg-name plain" data-act="profile" data-uid="${esc(c.uid)}">${esc(h.nameOf(c.uid))}</button><span class="sep" aria-hidden="true">·</span><time datetime="${c.ts ? new Date(c.ts).toISOString() : ""}" title="${esc(fullTime(c.ts))}">${esc(relShort(c.ts))}</time>${c.edited ? '<span class="sep" aria-hidden="true">·</span><span class="edited">upraveno</span>' : ""}<button class="icon-btn sm fc-more-btn" data-act="f-menu" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-label="Další akce s komentářem" title="Další akce">${ic("more")}</button></div>
-        <div class="fc-bubble">${textOf(c)}${mediaOf(c)}${imgsOf(c)}${embedsHtml(c.text)}</div>
+        <div class="fc-bubble">${embedOnly(c.text) ? "" : textOf(c)}${mediaOf(c)}${imgsOf(c)}${embedsHtml(c.text)}</div>
         ${commentBar(p, c, depth, total, replyTo)}
         ${sub.length && !open ? `<button class="fc-more" data-act="f-replies" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="false">${ic("reply")} Zobrazit ${total} ${plural(total, "odpověď", "odpovědi", "odpovědí")}${ic("chevron")}</button>` : ""}
         ${reps || composing ? `<div class="fc-replies">${reps ? sub.map(r => commentHtml(p, r, all, depth + 1)).join("") : ""}${composing ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Odpověď…")}</div>` : ""}</div>` : ""}

@@ -4,7 +4,7 @@ import * as F from "./firebase.js"
 import * as M from "./media.js"
 import { createFeed } from "./feed.js"
 import { createCall } from "./call.js"
-import { embedsHtml, placeholderWidth, esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
+import { embedsHtml, embedOnly, placeholderWidth, esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
 
 const R = p => F.ref(F.db, "chat/" + p)
 const OWN_BASE = location.origin + location.pathname
@@ -779,11 +779,12 @@ function msgHtml(m, prev, next) {
     .map(([e, u]) => { const n = Object.keys(u).length, me = !!u[S.uid]; return `<button class="react${me ? " mine" : ""}" data-act="react" data-mid="${esc(m.id)}" data-e="${esc(e)}" aria-pressed="${me}" aria-label="Reakce ${esc(e)}: ${n}" title="${esc(Object.keys(u).map(firstName).join(", "))}"><span>${esc(e)}</span><b>${n}</b></button>` })
   const ths = roomsArr().filter(r => r.type === "thread" && r.starter?.mid === m.id && canRead(r))
   const imgs = imageUrls(m.text).map(u => `<a class="img-prev" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Obrázek z odkazu" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>`).join("")
-  const text = m.text ? `<div class="msg-text">${renderText(m.text, textCtx())}</div>` : ""
+  const bare = embedOnly(m.text) && !m.ref && !m.replyTo && !m.att && !m.gif && !m.st   // jen odkaz na video: samotné video bez bubliny
+  const text = m.text && !bare ? `<div class="msg-text">${renderText(m.text, textCtx())}</div>` : ""
   const media = M.attHtml(m.att) + M.gifHtml(m.gif) + M.stickerHtml(m.st)
   const stickerOnly = !!m.st && !m.text && !m.att && !m.gif && !m.ref && !m.replyTo
   // jen obrázky nebo GIF bez textu, citace a odkazu: posílají se bez bubliny, jen se zaoblenými rohy
-  const mediaOnly = !stickerOnly && !m.text && !m.ref && !m.replyTo && !m.st && !imgs && (!!m.gif || (M.attList(m.att).length > 0 && M.attList(m.att).every(a => M.kindOf(a) === "image")))
+  const mediaOnly = bare || (!stickerOnly && !m.text && !m.ref && !m.replyTo && !m.st && !imgs && (!!m.gif || (M.attList(m.att).length > 0 && M.attList(m.att).every(a => M.kindOf(a) === "image"))))
   const orig = m.replyTo ? S.msgs.get(m.replyTo) : null
   const toMe = m.ru === S.uid, qName = toMe ? "vám" : nameOf(m.ru)
   const replyLine = m.replyTo ? `<div class="reply-line">${ic("reply")}<span>${mine ? (toMe ? "Odpovídáte sobě" : `Odpověď pro ${esc(nameOf(m.ru))}`) : (toMe ? "Odpověděl(a) vám" : `Odpověď pro ${esc(nameOf(m.ru))}`)}</span></div>` : ""
@@ -1782,8 +1783,11 @@ addEventListener("message", e => {
   let d = e.data; if (typeof d === "string") { try { d = JSON.parse(d) } catch { return } }
   const h = d && d.type === "MEASURE" ? Math.round(+d.details?.height) : 0; if (!(h >= 80 && h <= 2000)) return
   const fr = [...document.querySelectorAll(".embed.ig iframe")].find(f => f.contentWindow === e.source); if (!fr) return
+  // ve zprávě je jen video: záhlaví (54 px) a zápatí (asi 155 px) Instagramu se ořízne, rám dostane poměr stran videa
+  const w = fr.clientWidth, media = h - 54 - 155
+  if (!(w > 0) || !(media >= w * 0.5 && media <= w * 1.8)) return
   const sc = fr.closest("#list, .feed-scroll, .fs-scroll"), stick = !!sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120
-  fr.style.height = h + "px"; if (stick) sc.scrollTop = sc.scrollHeight
+  fr.parentElement.style.aspectRatio = `${w} / ${media}`; if (stick) sc.scrollTop = sc.scrollHeight
 })
 addEventListener("resize", () => { const ta = $("#msg-input"); if (ta) autosize(ta) })
 
