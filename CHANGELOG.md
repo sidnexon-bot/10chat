@@ -2,6 +2,13 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.6.0 (2. 12. 2026)
+Hlavička stránek na telefonu jako v ostatních aplikacích 10men (10base, 10space).
+- **Nadpis stránky a pod ním název aplikace** (10chat s „chat“ v barvě aplikace) na všech čtyřech stránkách: Kanály, Feed, Oznámení, Členové. Dřív měly Kanály jen velké logo 10chat. Rozměry z 10base: nadpis 22 px (Apple tučně, Android obyčejně), podtitul 13 px.
+- **Tlačítko profilu vpravo nahoře** (kruh 40 px s iniciálami v akcentu). Otevře nabídku se jménem, e-mailem a rolí a s položkami **Nastavení** a **Odhlásit se**.
+- **Nastavení zmizelo ze spodní lišty** (zůstaly čtyři záložky jako v 10base). Hledání kanálů zůstává vedle profilu na stránce Kanály.
+- Počítač a tablet beze změny (logo, ikony a tlačítko se jménem v postranním panelu).
+
 ## 2.5.0 (2. 12. 2026)
 Naplánování hovoru a propsání do 10base.
 - **Naplánovat hovor…** v nabídce místnosti (každý člen s právem psát). Formulář: název (předvyplněný, jde upravit), den, od, do a pro správce a vlastníka přepínač **Propsat jako akci do 10base**.

@@ -35,5 +35,6 @@ Statická aplikace bez sestavování (HTML + ES moduly), hostuje se přes GitHub
 `tools/feedrules.js` ověřuje pravidla Feedu (příspěvky, komentáře, odpovědi, reakce, mazání) a mazání zprávy v kanálu; `tools/feed-ui-test.js` je test Feedu v prohlížeči (42 kontrol, na konci přehraje zápisy proti pravidlům: `RULES=cesta/k/database.rules.json`).
 `tools/rulesim.js` a `tools/rulestest.js` ověřují pravidla databáze simulátorem (zápisy aplikace i útoky); spouštějí se proti zkušební kopii s falešným Firebase.
 
+`tools/mobile-head-test.js` testuje hlavičku stránek a nabídku profilu na telefonu (Apple, Android, tmavý režim, počítač beze změny; 41 kontrol).
 `tools/call-schedule-test.js` testuje serverové plánování hovoru (zápis akce, docházky, kalendáře, Discord, kontroly), `tools/schedule-ui-test.js` formulář, pruh a odkaz v prohlížeči (51 kontrol, včetně obousměrné synchronizace s akcí v 10base).
 `tools/call-ui-test.js` testuje hovory v prohlížeči (96 kontrol, včetně ruky, reakcí, chatu v hovoru, připnutí a záznamů o hovoru v konverzaci): přístup k tokenu proti skutečné funkci `functions/chatCall.js`, klient proti falešnému Firebase a věrné zkratce knihovny LiveKit (`tools/fake-livekit.js`), zápisy proti pravidlům. `tools/callrules.js` ověřuje pravidla hovorů. Skutečný přenos zvuku a obrazu se testuje ručně (dva prohlížeče a skutečný LiveKit).

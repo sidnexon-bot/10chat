@@ -141,7 +141,7 @@ export function createFeed(h) {
   function ensureShell() {
     const host = $("#feed"); if (!host || host.dataset.built) return
     host.dataset.built = "1"
-    host.innerHTML = `<div class="feed-list" id="feed-list"><header class="feed-list-head"><h2>Feed</h2>
+    host.innerHTML = `<div class="feed-list" id="feed-list">${h.mHead("Feed")}<header class="feed-list-head"><h2>Feed</h2>
         <div class="feed-search">${ic("search")}<input type="search" id="feed-q" placeholder="Hledat akci" aria-label="Hledat akci" autocomplete="off"></div></header>
         <div class="feed-items" id="feed-items"></div></div>
       <div class="feed-wall" id="feed-wall"><header class="room-head" id="feed-head"></header><div class="feed-scroll" id="feed-scroll"><div class="feed-col"><div id="feed-compose"></div><div id="feed-posts"></div></div></div></div>

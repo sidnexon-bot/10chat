@@ -616,7 +616,26 @@ function renderChrome() {
   if (Feed.active) Feed.render()
 }
 
+// Hlavička stránek na telefonu jako v ostatních aplikacích 10men: název stránky, pod ním název aplikace a vpravo tlačítko profilu s nabídkou (Nastavení, Odhlášení)
+const mHead = (title, search = false) => `<header class="m-head"><div class="m-title"><h1>${esc(title)}</h1><div class="m-sub">10<span>chat</span></div></div>
+  <div class="m-btns">${search ? `<button class="icon-btn" data-act="quick" aria-label="Najít kanál nebo vlákno" title="Najít">${ic("search")}</button>` : ""}<button class="m-profile" data-act="profile-menu" aria-label="Profil a nastavení" aria-haspopup="menu" aria-expanded="false">${esc(initials(nameOf(S.uid)))}</button></div></header>`
+function renderMobileHead() { const el = $("#mh-rooms"); if (el && S.uid) el.innerHTML = mHead("Kanály", true).replace(/^<header class="m-head">|<\/header>$/g, "") }
+function profileMenu(anchor) {
+  const root = $("#pop-root"), open = root.classList.contains("on") && root.querySelector(".pop.profile")
+  if (open) return closePop()
+  const m = S.byEmail[S.email]
+  root.innerHTML = `<div class="pop-bg" data-act="close-pop"></div><div class="pop profile" role="menu" aria-label="Profil">
+    <div class="pm-info">${avatar(S.uid, "lg")}<div class="pm-id"><b>${esc(nameOf(S.uid))}</b><small>${esc(S.email || "")}</small><span class="pm-role">${esc([ROLE_CS[S.role] || S.role, m?.voice].filter(Boolean).join(" · "))}</span></div></div>
+    <div class="pm-group"><button class="pm-item" role="menuitem" data-do="settings"><span class="pm-ic">${ic("sliders")}</span>Nastavení</button></div>
+    <div class="pm-group"><button class="pm-item danger" role="menuitem" data-do="logout"><span class="pm-ic">${ic("logout")}</span>Odhlásit se</button></div></div>`
+  root.classList.add("on"); anchor.setAttribute("aria-expanded", "true")
+  const pop = $(".pop", root), r = anchor.getBoundingClientRect()
+  pop.style.top = (r.bottom + 8) + "px"; pop.style.right = Math.max(8, innerWidth - r.right) + "px"
+  pop.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) { closePop(); setTimeout(() => (b.dataset.do === "logout" ? logout() : settingsDialog()), 100) } })
+}
+
 function renderMe() {
+  renderMobileHead()
   const me = $("#side-me"); if (!me || !S.uid) return
   me.innerHTML = `${avatar(S.uid)}<span class="side-me-t"><b>${esc(nameOf(S.uid))}</b><small>${esc(ROLE_CS[S.role] || S.role)}</small></span>${ic("sliders")}`
 }
@@ -657,7 +676,7 @@ function renderTabbar() {
   const tabs = [["rooms", "chat", "Kanály"], ["feed", "feed", "Feed"], ["inbox", "bell", "Oznámení"], ["members", "users", "Členové"]]
   const nf = Feed.unreadCount(), on = k => k === "feed" ? Feed.active : (S.panel === k && !Feed.active)
   el.innerHTML = tabs.map(([k, i, l]) => `<button class="${on(k) ? "active" : ""}" data-act="tab" data-tab="${k}" ${on(k) ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${k === "inbox" && n ? `<b class="tb-badge">${n > 99 ? "99+" : n}</b>` : ""}${k === "feed" && nf ? `<b class="tb-badge">${nf > 99 ? "99+" : nf}</b>` : ""}</button>`).join("") +
-    `<button data-act="settings">${ic("sliders")}<span>Nastavení</span></button>`
+    ""
   syncTabbar()
 }
 
@@ -1093,7 +1112,7 @@ function renderInbox() {
   const el = $("#panel-inbox"); if (!el) return
   const items = inboxArr()
   const KIND = NOTIF_KIND
-  el.innerHTML = `<header class="panel-head"><h2>Oznámení</h2>${items.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>` +
+  el.innerHTML = mHead("Oznámení") + `<header class="panel-head"><h2>Oznámení</h2>${items.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>` +
     (items.length ? `<div class="inbox">${items.map(n => `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-aid="${esc(n.aid || "")}" data-pid="${esc(n.pid || "")}" data-nid="${esc(n.id)}">
       ${avatar(n.from)}<span class="inb-t"><span><b>${esc(nameOf(n.from))}</b> ${esc(KIND[n.kind] || "vám napsal/a")} <em>${esc(n.rn || "")}</em></span><small>${esc(n.s || "")}</small><small class="when">${esc(fmtRel(n.ts))}</small></span>${n.read ? "" : '<span class="dot"></span>'}</button>`).join("")}</div>`
       : emptyState("Žádná oznámení", "Tady uvidíte zmínky, odpovědi na vaše zprávy a novinky ve sledovaných vláknech."))
@@ -1106,7 +1125,7 @@ function renderMembers() {
       <span class="av-wrap">${uid ? avatar(uid) : `<span class="av" style="--h:${avatarHue(m.email)}"><b>${esc(initials(m.name))}</b></span>`}${uid && isOnline(uid) ? '<i class="on-dot" aria-label="Online"></i>' : ""}</span>
       <span class="p-t"><b>${esc(m.name)}</b><small>${esc([m.voice, ROLE_CS[m.role]].filter(Boolean).join(" · "))}${uid ? "" : " · chat zatím neotevřel/a"}</small></span></button>`).join("") : ""
   const online = chat.filter(x => x.uid && isOnline(x.uid)), rest = chat.filter(x => !(x.uid && isOnline(x.uid))).sort((a, b) => (b.uid ? 1 : 0) - (a.uid ? 1 : 0) || a.m.name.localeCompare(b.m.name, "cs"))
-  el.innerHTML = `<header class="panel-head"><h2>Členové</h2></header><div class="people">${group("Online", online)}${group("Offline", rest)}</div>`
+  el.innerHTML = mHead("Členové") + `<header class="panel-head"><h2>Členové</h2></header><div class="people">${group("Online", online)}${group("Offline", rest)}</div>`
 }
 
 function updateTitle() {
@@ -1153,7 +1172,7 @@ function confirmDialog(title, text, ok = "OK", danger = false) {
   })
 }
 
-function closePop() { const r = $("#pop-root"); r.innerHTML = ""; r.classList.remove("on") }
+function closePop() { const r = $("#pop-root"); r.innerHTML = ""; r.classList.remove("on"); $$("[data-act=profile-menu]").forEach(b => b.setAttribute("aria-expanded", "false")) }
 function openMenu(anchor, items, { title = "Akce", head = "" } = {}) {
   const html = items.filter(Boolean).map(it => it.sep ? '<hr>' : `<button class="menu-item${it.danger ? " danger" : ""}" data-act="menu-do" data-do="${it.id}">${ic(it.icon)}<span>${esc(it.label)}</span></button>`).join("")
   const run = id => { const it = items.find(i => i && i.id === id); it?.run() }
@@ -1647,7 +1666,7 @@ const Feed = createFeed({
   toast, fail, openModal, closeModal, confirmDialog, openMenu, openEmojiPicker, copyText,
   isMod, canWrite: canWriteFeed, isDesktop, isTouch, setHash,
   isFeedMuted: aid => muted(feedMuteKey(aid)), toggleFeedMute: aid => toggleMute(feedMuteKey(aid)),
-  rerenderSide: () => { renderRooms(); renderTabbar() }, onAkce: () => Call.akceChanged()
+  rerenderSide: () => { renderRooms(); renderTabbar() }, onAkce: () => Call.akceChanged(), mHead
 })
 
 const Call = createCall({
@@ -1676,6 +1695,7 @@ const ACTIONS = {
   ...Call.actions,
   panel: el => { S.panel = S.panel === el.dataset.panel ? "rooms" : el.dataset.panel; renderChrome() },
   "tab-room": el => { S.tab = el.dataset.tab; renderHead(); renderMessages(false, S.tab === "messages") },
+  "profile-menu": el => profileMenu(el),
   quick: quickDialog, settings: settingsDialog, search: searchDialog, pins: pinsDialog,
   "room-menu": el => roomMenu(el),
   "msg-menu": el => { const m = msgOf(el); m && msgMenu(el, m) },

@@ -1202,3 +1202,39 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .call-mini-open span { color: rgba(255, 255, 255, .7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .call-mini-open time { font-variant-numeric: tabular-nums; }
 .call-mini .call-dot { background: #34c759; }
+
+/* ── Hlavička stránek na telefonu: jako v ostatních aplikacích 10men (název stránky, pod ním aplikace, vpravo profil) ──
+   Rozměry z 10base: titulek 22 (Apple 700, Android 400), podtitul 13/600 s názvem aplikace v akcentu, profil 40 px s iniciálami. */
+.m-head { display: none; }
+@media (max-width: 768px) {
+  .m-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none; padding: 24px 16px 12px; }
+  .m-title h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: var(--page-w); letter-spacing: -.02em; }
+  .m-sub { margin-top: 6px; font-size: 13px; line-height: 16px; font-weight: 600; color: var(--muted); }
+  .m-sub span { color: var(--accent); }
+  .m-btns { display: flex; align-items: center; gap: 4px; }
+  .m-btns .icon-btn { width: 40px; height: 40px; }
+  .m-profile { width: 40px; height: 40px; margin-top: 4px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 700; flex: none; box-shadow: 0 4px 12px rgba(0, 0, 0, .08); transition: transform var(--m-fast) var(--ease); }
+  .m-profile:active { transform: scale(.95); }
+  html[data-platform="android"] .m-profile { box-shadow: none; }
+  /* původní nadpisy stránek na telefonu nahrazuje hlavička; zůstávají tlačítka (např. Označit vše jako přečtené) */
+  .side-head, .panel-head h2, .feed-list-head h2 { display: none; }
+  .panel > .m-head { position: sticky; top: 0; z-index: 2; margin: 0 -16px; background: color-mix(in srgb, var(--bg) 84%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(24px); backdrop-filter: saturate(1.6) blur(24px); }
+  .panel-head { justify-content: flex-end; padding-top: 0; }
+  .panel-head:not(:has(.btn)) { display: none; }
+  .feed-list-head { padding-top: 0; }
+}
+.pop.profile { display: block; width: min(304px, calc(100vw - 16px)); max-width: none; padding: 8px; left: auto; text-align: left; }
+html[data-platform="android"] .pop.profile { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.pm-info { display: flex; align-items: center; gap: 14px; padding: 8px 8px 12px; }
+.pm-info .av { width: 54px; height: 54px; font-size: 19px; flex: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.pm-id { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.pm-id b { font-size: 16px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-id small { color: var(--muted); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-role { margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.pm-group { padding: 2px 0; }
+.pm-item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 46px; padding: 0 10px 0 8px; border-radius: 14px; justify-content: flex-start; text-align: left; font-size: 15px; font-weight: 500; }
+.pm-item:active { background: var(--hover); }
+.pm-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--fill); color: var(--muted); flex: none; }
+.pm-ic .ic { width: 20px; height: 20px; }
+.pm-item.danger { color: var(--danger); }
+.pm-item.danger .pm-ic { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
