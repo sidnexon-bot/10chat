@@ -2,6 +2,13 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.13 (2. 12. 2026)
+Měření, zda přepočet okna na iPhonu vůbec pomáhá.
+- Zkouška po 2.14.12: `kick 4`, `vp-short false`. Počet pokusů neříká, jestli okno opravil přepočet, nebo si ho iOS po spuštění srovnal sám.
+- **Diagnostika:** nový údaj `zkráceno A..B ms` (kdy po načtení stránky se okno zkrátilo a kdy se spravilo).
+- **Nastavení, Ladění, Vypnout přepočet okna (zkouška):** přepočet se vypne, měření zůstane. Porovnáním dvou spuštění se pozná, zda kopnutí pomáhá.
+- Opraveno: v 2.14.12 se omylem ztratil nadpis „Další aplikace 10men“ v Nastavení.
+
 ## 2.14.12 (2. 12. 2026)
 Přepočet okna na iPhonu hned a jedním pokusem; zkouška záhlaví odstraněna.
 - Zkouška na iPhonu: při každém spuštění se aplikace dvakrát „kopla“ (`kick 2`): první pokus (jen měřítko) okno neopravil, druhý (spolu s přepnutím `viewport-fit`) ano. Každý pokus teď používá kombinaci, která zabrala, a první se spouští hned po načtení (dál i po 0,8 s, po odchodu z pole a po návratu do aplikace). Pojistka `kicking` brání překrývání pokusů.

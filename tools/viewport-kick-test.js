@@ -83,6 +83,14 @@ const seed = {
     t(`${label}: bez vp-short, bez pokusů, meta beze změny`, !s.short && s.kick === 0 && s.log.length === 0 && s.meta === ORIG, JSON.stringify({ short: s.short, kick: s.kick, n: s.log.length }))
     await o.ctx.close()
   }
+  // 6) vypnutý přepočet (Nastavení, Ladění): zkrácené okno se rozpozná, ale do meta viewport se nesahá; diagnostika ukáže, kdy se okno zkrátilo
+  {
+    const o = await open(true, 793); await o.page.evaluate(() => localStorage.setItem("10chat_nokick", "1")); await o.page.reload(); await o.page.waitForSelector("#panel-rooms .room"); await o.page.waitForTimeout(2200)
+    s = await st(o.page); const T = await o.page.evaluate(() => window.__shortT)
+    t("přepočet vypnutý: okno rozpoznáno, žádný zásah do meta viewport", s.short && s.kick === 0 && s.log.length === 0, JSON.stringify(s.log.length))
+    t("měření: zaznamenán okamžik zkrácení okna", typeof T?.on === "number" && T.off == null, JSON.stringify(T))
+    await o.ctx.close()
+  }
   await browser.close(); srv.kill()
   const bad = results.filter(x => !x).length
   console.log(`\n${results.length - bad}/${results.length} v pořádku`); process.exit(bad ? 1 : 0)
