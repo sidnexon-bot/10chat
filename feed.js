@@ -40,7 +40,7 @@ export function createFeed(h) {
 
   // ── Odběry dat ──────────────────────────────────────────────────
   function listen() {
-    F.onValue(F.ref(F.db, "akce"), s => { st.all = s.val() || {}; st.ready = true; if (st.active) render(); h.rerenderSide() }, () => { st.ready = true })
+    F.onValue(F.ref(F.db, "akce"), s => { st.all = s.val() || {}; st.ready = true; if (st.active) render(); h.rerenderSide(); h.onAkce?.() }, () => { st.ready = true })
     F.onValue(R("feed/meta"), s => { st.meta = s.val() || {}; if (st.active) renderList(); h.rerenderSide() }, () => {})
     F.onValue(R("feed/reads/" + S.uid), s => { st.reads = s.val() || {}; if (st.active) renderList(); h.rerenderSide() }, () => {})
   }
@@ -803,6 +803,7 @@ export function createFeed(h) {
   return {
     listen, open, close, render, renderHead, actions, markRead, unreadCount,
     get active() { return st.active }, get aid() { return st.aid }, state: st,
-    akceName: aid => akceOf(aid)?.name || ""
+    akceName: aid => akceOf(aid)?.name || "",
+    allAkce: () => st.all
   }
 }

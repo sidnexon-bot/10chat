@@ -230,6 +230,8 @@ function route(fromRooms) {
   const fm = location.hash.match(/^#\/feed(?:\/([\w-]+))?(?:\/([\w-]+))?(?:\/([\w-]+))?\/?$/)
   if (fm) { if (S.rid) closeRoom(); S.panel = "rooms"; Feed.open(fm[1], fm[2], fm[3]); renderChrome(); return }
   if (Feed.active) Feed.close()
+  const cm = location.hash.match(/^#\/call\/([\w-]+)\/?$/)   // odkaz na naplánovaný hovor z 10base
+  if (cm) { history.replaceState(null, "", "#/" + cm[1]); if (S.rooms[cm[1]]) Call.joinLink(cm[1]) }
   const [, rid, mid] = location.hash.match(/^#\/([\w-]+)(?:\/([\w-]+))?/) || []
   if (!rid) {
     if (S.rid) closeRoom()
@@ -1212,6 +1214,7 @@ function roomMenu(anchor) {
     canWrite() && { id: "share", icon: "share", label: room.type === "thread" ? "Sdílet vlákno do jiného místa…" : "Sdílet kanál…", run: () => shareDialog(refForRoom(S.rid), "Sdílet odkaz") },
     room.type === "thread" && canWrite() && { id: "follow", icon: "bell", label: S.follows[S.rid] ? "Přestat sledovat vlákno" : "Sledovat vlákno", run: () => toggleFollow(S.rid) },
     { id: "mute", icon: muted(S.rid) ? "bell" : "bellOff", label: muted(S.rid) ? "Zrušit ztlumení" : "Ztlumit místnost", run: () => toggleMute(S.rid) },
+    Call.canSchedule(room) && { id: "sched", icon: "calendar", label: "Naplánovat hovor…", run: () => Call.schedule(S.rid) },
     own && { sep: true },
     room.type === "channel" && isMod() && { id: "edit", icon: "edit", label: "Upravit kanál a přístup", run: () => channelDialog(room, S.rid) },
     room.type === "thread" && own && { id: "rename", icon: "edit", label: "Přejmenovat vlákno", run: () => renameDialog(S.rid) },
@@ -1644,14 +1647,14 @@ const Feed = createFeed({
   toast, fail, openModal, closeModal, confirmDialog, openMenu, openEmojiPicker, copyText,
   isMod, canWrite: canWriteFeed, isDesktop, isTouch, setHash,
   isFeedMuted: aid => muted(feedMuteKey(aid)), toggleFeedMute: aid => toggleMute(feedMuteKey(aid)),
-  rerenderSide: () => { renderRooms(); renderTabbar() }
+  rerenderSide: () => { renderRooms(); renderTabbar() }, onAkce: () => Call.akceChanged()
 })
 
 const Call = createCall({
   S, F, R, user: () => F.auth.currentUser,
   nameOf, firstName, avatar, roleOf, memberOfUid, levelOf, levelFor, roomTitle, inboxArr, isTouch, isMuted: muted, sendMessage, msgText: m => (m.text ? renderText(m.text, textCtx()) : ""), msgLabel: m => M.mediaLabel(m),
   toast, openModal, closeModal,
-  rerender: () => { renderHead(); renderRooms() }
+  rerender: () => { renderHead(); renderRooms() }, akce: () => Feed.allAkce(), isMod, confirmDialog
 })
 
 const ACTIONS = {

@@ -2,6 +2,14 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.5.0 (2. 12. 2026)
+Naplánování hovoru a propsání do 10base.
+- **Naplánovat hovor…** v nabídce místnosti (každý člen s právem psát). Formulář: název (předvyplněný, jde upravit), den, od, do a pro správce a vlastníka přepínač **Propsat jako akci do 10base**.
+- **Plán v kanálu:** uloží se do `/chat/plan/{místnost}/{id}`. V kanálu je zpráva o hovoru s odkazem a pruh „Naplánovaný hovor“ s tlačítkem Připojit se, od 24 hodin před začátkem do konce hovoru (při běžícím hovoru má přednost pruh Probíhá hovor). Autor nebo správce může plán bez propsání z pruhu zrušit.
+- **Propsání do 10base** (jen správce a vlastník, stejně jako zakládání akcí tam): server založí akci typu Schůzka s odkazem na hovor v poli „Odkaz na online call“, takže 10base ukáže u akce tlačítko **Připojit se** a odkaz nikde nevidí holý. K akci vznikne docházka všem členům kromě hostů a záznam ve frontě Google Kalendáře. K takové akci se nezakládá projekt ani složka na Drivu. Název, čas i zrušení se pak upravují v 10base a pruh v kanálu je následuje (zrušená nebo smazaná akce pruh schová). Na Discord se z 10chat nic neposílá; v 10base je u takové akce oznámení na Discord ve výchozím stavu vypnuté (10base 5.5.2).
+- **Odkaz** `…/10chat/#/call/{místnost}` otevře kanál a okno pro vstup do hovoru (přihlášený člen s právem psát; ostatní dostanou hlášku o přístupu).
+- Pravidla databáze: uzel `plan` (čte člen s přístupem, plán smaže jen autor nebo správce, zakládá ho server). Server: funkce `chatCallSchedule` (nejvýše 5 pokusů za minutu); `onAkceCreated` přeskočí akce se značkou `chat_rid`. Nasazuje se nejdřív pravidla a server, pak klient.
+
 ## 2.4.0 (2. 12. 2026)
 Záznamy o hovoru v konverzaci.
 - Uprostřed kanálu nebo vlákna se objevují nenápadné červené řádky malým písmem, podobně jako oddělovač dnů: „Hovor zahájen 14:05“, „Jan se připojil/a k hovoru 14:05“, „Jan se odpojil/a 14:31“, „Hovor ukončen 14:31“.

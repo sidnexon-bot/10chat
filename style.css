@@ -1189,6 +1189,14 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .call-strip .call-name { font-size: 11px; padding: 2px 8px; }
 @media (max-width: 420px) { .call-bar { gap: 8px; } .call-ctl { width: 48px; height: 48px; } }
 @media (prefers-reduced-motion: reduce) { .call-fly { animation-duration: .01s; } .call-tile.hand .call-hand { animation: none; } }
+.call-banner.sched .call-ic { display: inline-grid; place-items: center; flex: none; color: var(--accent); }
+.call-banner.sched .call-ic .ic { width: 18px; height: 18px; }
+.call-sch-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.call-sch-row .fld { margin: 0; }
+.call-sch-hint { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 18px; }
+.call-sch-err { margin: 10px 0 0; color: var(--danger); font-size: 13px; }
+.call-sch-err.hidden { display: none; }
+@media (max-width: 420px) { .call-sch-row { grid-template-columns: 1fr 1fr; } .call-sch-row .fld:first-child { grid-column: 1 / -1; } }
 .call-mini { position: fixed; z-index: 85; left: 50%; transform: translateX(-50%); top: calc(var(--safe-t, 0px) + 8px); width: min(92vw, 420px); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-pill); background: #1d1d21; color: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .call-mini-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; font-size: 14px; }
 .call-mini-open span { color: rgba(255, 255, 255, .7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }

@@ -4,6 +4,8 @@ import { esc, ic, fmtTime } from "./util.js"
 
 const FN = (globalThis.__CALL_FN) || "https://europe-west1-base-39f52.cloudfunctions.net/chatCallToken"
 const LK_SRC = globalThis.__LK_SRC || "https://cdn.jsdelivr.net/npm/livekit-client@2.24.1/dist/livekit-client.umd.js"
+const FN_SCHED = FN.replace(/chatCallToken$/, "chatCallSchedule")
+const SCHED_ROLES = ["ADMIN", "Owner"]   // stejně jako zakládání akcí v 10base (server to kontroluje znovu)
 export const MAX_CALL = 11
 const WAIT = ms => new Promise(r => setTimeout(r, ms))
 
@@ -45,7 +47,7 @@ const CHIME = { in: [[0, 0.12, 660], [0.12, 0.26, 880]], out: [[0, 0.12, 880], [
 
 export function createCall(h) {
   const { S, F, R } = h
-  const st = { enabled: false, calls: {}, unsubs: {}, active: null, pre: null }
+  const st = { enabled: false, calls: {}, plans: {}, unsubs: {}, punsubs: {}, active: null, pre: null }
   const tiles = new Map()
   let overlay = null, bar = null, timer = 0, wake = null
   let ring = null
@@ -72,14 +74,19 @@ export function createCall(h) {
       const r = await fetch(FN)
       st.enabled = !!(await r.json()).enabled
     } catch { st.enabled = false }
+    st.inited = true
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, unlockAudio, { passive: true })
     watch()
     h.rerender()
+    tryPending()
+    setInterval(() => { if (st.enabled && S.rid && scheduled(S.rid)) h.rerender() }, 60e3)   // pruh naplánovaného hovoru se s časem mění (dnes → začíná)
   }
   // sledování hovorů v místnostech, do kterých smí člen zavolat (pravidla dovolí číst jen je)
   function watch() {
     const want = new Set(st.enabled ? Object.entries(S.rooms).filter(([, r]) => canCall(r)).map(([id]) => id) : [])
     for (const rid of Object.keys(st.unsubs)) if (!want.has(rid)) { st.unsubs[rid](); delete st.unsubs[rid]; delete st.calls[rid]; if (ring?.rid === rid) stopRing() }
+    for (const rid of Object.keys(st.punsubs)) if (!want.has(rid)) { st.punsubs[rid](); delete st.punsubs[rid]; delete st.plans[rid] }
+    for (const rid of want) if (!st.punsubs[rid]) st.punsubs[rid] = F.onValue(R("plan/" + rid), s => { st.plans[rid] = s.val() || {}; h.rerender() }, () => {})
     for (const rid of want) if (!st.unsubs[rid]) {
       st.unsubs[rid] = F.onValue(R("calls/" + rid + "/p"), s => {
         const was = peopleIn(rid).length > 0, first = !(rid in st.calls)
@@ -99,9 +106,91 @@ export function createCall(h) {
     return `<button class="icon-btn call-btn${n ? " live" : ""}${on ? " on" : ""}" data-act="call-open" data-rid="${esc(rid)}" aria-label="${on ? "Zpět do hovoru" : n ? "Připojit se k hovoru" : "Zahájit hovor"}" title="${on ? "Zpět do hovoru" : n ? "Připojit se k hovoru" : "Zahájit hovor"}">${ic("phone")}${n ? `<b class="tb-badge">${n}</b>` : ""}</button>`
   }
   function banner(rid) {
+    if (st.enabled && rid && !live(rid) && !inCall(rid) && canCall(S.rooms[rid])) {
+      const sc = scheduled(rid)
+      if (sc) return `<div class="call-banner sched"><span class="call-ic" aria-hidden="true">${ic("calendar")}</span><span class="call-banner-t"><b>Naplánovaný hovor</b><small>${esc(sc.name)} · ${esc(whenText(sc.start))}</small></span>${sc.akce || !(sc.mine || h.isMod()) ? "" : `<button class="icon-btn sm" data-act="call-plan-del" data-rid="${esc(rid)}" data-id="${esc(sc.id)}" aria-label="Zrušit naplánovaný hovor" title="Zrušit naplánovaný hovor">${ic("close")}</button>`}<button class="btn primary sm" data-act="call-open" data-rid="${esc(rid)}">Připojit se</button></div>`
+    }
     if (!st.enabled || !rid || !live(rid) || inCall(rid) || !canCall(S.rooms[rid])) return ""
     const ids = peopleIn(rid), names = ids.slice(0, 3).map(u => esc(h.firstName(u))).join(", ") + (ids.length > 3 ? ` a ${ids.length - 3} další` : "")
     return `<div class="call-banner"><span class="call-dot" aria-hidden="true"></span><span class="call-banner-t"><b>Probíhá hovor</b><small>${names}</small></span><button class="btn primary sm" data-act="call-open" data-rid="${esc(rid)}">Připojit se</button></div>`
+  }
+
+  // ── Naplánované hovory (akce v 10base s odkazem na hovor) ─────────────
+  const pad = n => String(n).padStart(2, "0")
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const canSchedule = room => st.enabled && canCall(room)
+  const canAkce = () => SCHED_ROLES.includes(S.role)
+  // nejbližší naplánovaný hovor místnosti: začíná do 24 hodin, nebo ještě neskončil. Plán propsaný do 10base se řídí akcí tam (úprava času, zrušení, smazání).
+  function scheduled(rid) {
+    const now = Date.now(), all = h.akce?.() || {}, loaded = Object.keys(all).length > 0; let best = null
+    for (const [id, p] of Object.entries(st.plans[rid] || {})) {
+      const a = p.akceId ? all[p.akceId] : null
+      if (p.akceId && loaded && !a) continue
+      const src = a || p
+      if (!src.date || a?.is_template || /zruš|prob[eě]hl/i.test(a?.status || "")) continue
+      const s = new Date(`${src.date}T${src.start || "00:00"}`).getTime(); if (Number.isNaN(s)) continue
+      const e = src.end ? new Date(`${src.date}T${src.end}`).getTime() : s + 2 * 3600e3
+      if (e < now || s > now + 24 * 3600e3) continue
+      if (!best || s < best.start) best = { id, name: src.name || "Hovor", start: s, akce: !!p.akceId, mine: p.uid === S.uid }
+    }
+    return best
+  }
+  function whenText(ts) {
+    const d = new Date(ts), day = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5)
+    return `${day <= 0 ? "dnes" : day === 1 ? "zítra" : d.toLocaleDateString("cs-CZ", { weekday: "long" })} v ${hm(d)}`
+  }
+  function scheduleOpen(rid) {
+    const room = S.rooms[rid]
+    if (!canSchedule(room)) return h.toast("Hovor mohou plánovat jen správci.")
+    const d = new Date(); d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 30) * 30)
+    if (d - Date.now() < 15 * 60e3) d.setMinutes(d.getMinutes() + 30)
+    const e = new Date(d.getTime() + 3600e3), endOk = ymd(e) === ymd(d)
+    const sch = st.sch = { rid, akce: canAkce(), busy: false }
+    const el = h.openModal({
+      title: "Naplánovat hovor", kind: "call-sch",
+      body: `<p class="call-pre-room">${esc(h.roomTitle(room))}</p>
+        <label class="fld"><span>Název</span><input id="cs-name" maxlength="120" value="${esc("Hovor – " + room.name)}" autofocus></label>
+        <div class="call-sch-row"><label class="fld"><span>Den</span><input id="cs-date" type="date" min="${ymd(new Date())}" value="${ymd(d)}"></label>
+          <label class="fld"><span>Od</span><input id="cs-start" type="time" value="${hm(d)}"></label>
+          <label class="fld"><span>Do</span><input id="cs-end" type="time" value="${endOk ? hm(e) : ""}"></label></div>
+        ${canAkce() ? `<div class="set-row"><div><b>Propsat jako akci do 10base</b><small>Odkaz je v akci schovaný pod tlačítkem Připojit se. Název a čas jdou upravit v 10base.</small></div><button class="switch on" role="switch" aria-checked="true" data-act="call-sch-akce" aria-label="Propsat jako akci do 10base"><i></i></button></div>` : ""}
+        <p class="call-sch-hint">V kanálu se ukáže pruh s tlačítkem Připojit se a ostatním přijde zpráva s odkazem.</p>
+        <p class="call-sch-err hidden" id="cs-err" role="alert"></p>`,
+      actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" data-act="call-sch-go" id="cs-ok">Naplánovat</button>`,
+      onClose: () => { if (st.sch === sch) st.sch = null }
+    })
+    sch.el = el
+  }
+  async function scheduleGo() {
+    const sch = st.sch; if (!sch || sch.busy) return
+    const q = id => sch.el.querySelector(id), err = q("#cs-err"), btn = q("#cs-ok")
+    const body = { rid: sch.rid, name: q("#cs-name").value.trim(), date: q("#cs-date").value, start: q("#cs-start").value, end: q("#cs-end").value, akce: sch.akce }
+    const fail = m => { err.textContent = m; err.classList.remove("hidden") }
+    err.classList.add("hidden")
+    if (!body.name) return fail("Zadejte název hovoru.")
+    if (!body.date || !body.start) return fail("Zadejte den a čas začátku.")
+    if (body.end && body.end <= body.start) return fail("Konec musí být po začátku.")
+    if (new Date(`${body.date}T${body.start}`) < Date.now() - 60e3) return fail("Hovor nelze naplánovat do minulosti.")
+    sch.busy = true; btn.disabled = true; btn.textContent = "Plánuji…"
+    try {
+      const token = await h.user().getIdToken()
+      const r = await fetch(FN_SCHED, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) })
+      let j = null; try { j = await r.json() } catch {}
+      if (!r.ok || !j?.success) throw new Error(j?.error || `Chyba serveru (${r.status})`)
+      h.closeModal(sch.el)
+      h.toast(j.akce ? "Hovor je naplánovaný a zapsaný do 10base." : "Hovor je naplánovaný.", 4000)
+      const day = new Date(`${j.date}T12:00`).toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" })
+      h.sendMessage(`Naplánován hovor „${j.name}“: ${day}, ${j.start}${j.end ? "–" + j.end : ""}. Připojit se: ${j.url}`, { rid: sch.rid })
+    } catch (e) { sch.busy = false; btn.disabled = false; btn.textContent = "Naplánovat"; fail(e.message) }
+  }
+  // odkaz z 10base (#/call/{místnost}): otevře přípravné okno, jakmile je známo, zda jsou hovory zapnuté, a místnosti jsou načtené
+  function joinLink(rid) { st.pending = rid; tryPending() }
+  function tryPending() {
+    const rid = st.pending; if (!rid || !st.inited || !S.rooms[rid]) return
+    st.pending = null
+    if (!st.enabled) return h.toast("Hovory zatím nejsou zapnuté.")
+    open(rid)
   }
 
   // ── Přípravné okno ───────────────────────────────────────────────
@@ -516,6 +605,9 @@ export function createCall(h) {
     "call-leave": () => leave(),
     "call-min": () => minimize(),
     "call-show": () => show(),
+    "call-sch-akce": el => { const on = el.getAttribute("aria-checked") !== "true"; el.setAttribute("aria-checked", on); el.classList.toggle("on", on); if (st.sch) st.sch.akce = on },
+    "call-plan-del": el => h.confirmDialog("Zrušit naplánovaný hovor?", "Pruh s hovorem v kanálu zmizí. Zpráva o hovoru v konverzaci zůstane.", "Zrušit hovor", true).then(y => { if (y) F.remove(R(`plan/${el.dataset.rid}/${el.dataset.id}`)).catch(() => h.toast("Hovor se nepodařilo zrušit.")) }),
+    "call-sch-go": () => scheduleGo(),
     "call-hand": () => toggleHand(),
     "call-rx-open": () => rxMenu(),
     "call-rx": el => { sendRx(el.dataset.e); rxMenu(false) },
@@ -527,5 +619,5 @@ export function createCall(h) {
   document.addEventListener("visibilitychange", () => { if (st.active && document.visibilityState === "visible" && !wake) keepAwake() })
   addEventListener("pagehide", () => { if (st.active) { if (st.active.joined) endLog(st.active.rid, false); F.remove(R(`calls/${st.active.rid}/p/${S.uid}`)).catch(() => {}); st.active.room.disconnect() } })
 
-  return { init, watch, headBtn, banner, live, peopleIn, canCall, inCall, actions, get enabled() { return st.enabled }, get active() { return st.active }, state: st }
+  return { init, watch, headBtn, canSchedule, schedule: scheduleOpen, joinLink, akceChanged: () => { h.rerender() }, banner, live, peopleIn, canCall, inCall, actions, get enabled() { return st.enabled }, get active() { return st.active }, state: st }
 }
