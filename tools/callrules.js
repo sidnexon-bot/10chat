@@ -51,9 +51,8 @@ t("záznam o hovoru musí mít čas serveru", "me", sys("ch1", "me", "join", { t
 t("prázdná zpráva bez záznamu o hovoru se dál zamítá", "me", sys("ch1", "me", "join", { sys: null }), false)
 root.chat.plan = { ch1: { p1: { name: "Porada", date: "2026-12-10", start: "18:00", uid: "me", ts: 1 }, p2: { name: "Jiná", date: "2026-12-10", start: "19:00", uid: "jan", ts: 1 } } }
 t("plán hovoru čte člen s přístupem (zápis klientem se ale zamítne)", "me", { op: "set", path: "chat/plan/ch1/p9", value: { name: "X", date: "2026-12-10", start: "18:00", uid: "me", ts: 1 } }, false)
-t("autor plán zruší", "me", { op: "set", path: "chat/plan/ch1/p1", value: null }, true)
-t("cizí plán člen nezruší", "me", { op: "set", path: "chat/plan/ch1/p2", value: null }, false)
-t("správce zruší cizí plán", "adm", { op: "set", path: "chat/plan/ch1/p2", value: null }, true)
+t("autor plán sám nezruší (jde to jen přes server)", "me", { op: "set", path: "chat/plan/ch1/p1", value: null }, false)
+t("správce plán sám nezruší", "adm", { op: "set", path: "chat/plan/ch1/p2", value: null }, false)
 t("plán nelze přepsat jinou hodnotou", "me", { op: "set", path: "chat/plan/ch1/p1", value: { name: "Hacknuto", uid: "me" } }, false)
 ok("plán hovoru čte člen s přístupem", authorize(rules, root, { uid: "me", token: { email: em.me } }, "chat/plan/ch1", null, "read"), true)
 ok("plán hovoru nečte člen bez přístupu", authorize(rules, root, { uid: "out", token: { email: em.out } }, "chat/plan/ch3", null, "read"), false)

@@ -46,8 +46,9 @@ const mkSeed = (extra = {}) => ({
 const withPlan = (plan, akce) => { const sd = mkSeed(akce ? { akce } : {}); sd.chat.plan = plan; return sd }
 const dbOf = tree => {
   const get = p => String(p).split("/").filter(Boolean).reduce((c, k) => c == null ? undefined : c[k], tree) ?? null
+  const put = (path, v) => { const parts = path.split("/").filter(Boolean); let c = tree; for (const x of parts.slice(0, -1)) { if (v === null && c[x] == null) return; c = c[x] ??= {} } if (v === null) delete c[parts.at(-1)]; else c[parts.at(-1)] = v }
   let n = 0
-  return { ref: p => ({ get: async () => ({ val: () => get(p) }), push: () => ({ key: "k" + (++n) }), update: async o => { for (const [k, v] of Object.entries(o)) { const parts = (String(p) + "/" + k).split("/").filter(Boolean); let c = tree; parts.slice(0, -1).forEach(x => c = c[x] ??= {}); c[parts.at(-1)] = v } } }) }
+  return { ref: p => ({ get: async () => ({ val: () => get(p) }), push: () => ({ key: "k" + (++n) }), remove: async () => put(String(p), null), update: async o => { for (const [k, v] of Object.entries(o)) put(String(p) + "/" + k, v) } }) }
 }
 ;(async () => {
   const srv = spawn("python3", ["-m", "http.server", "8769", "--directory", SITE], { stdio: "ignore" })
@@ -73,10 +74,11 @@ const dbOf = tree => {
       const body = JSON.parse(q.postData()), who = (q.headers().authorization || "").replace("Bearer tok:", ""); reqs.push({ who, body })
       if (fail) return r.fulfill({ status: fail.code, contentType: "application/json", headers: cors, body: JSON.stringify({ error: fail.msg }) })
       try {
-        const out = await callFn.schedule({ db: dbOf(server), user: { uid: who } }, body)
+        const fn = body.action === "update" ? "updatePlan" : body.action === "delete" ? "deletePlan" : "schedule"
+        const out = await callFn[fn]({ db: dbOf(server), user: { uid: who }, body }, body)
         reqs.at(-1).server = server
         await r.fulfill({ contentType: "application/json", headers: cors, body: JSON.stringify({ success: true, ...out }) })
-        await page.evaluate(([rid, id, plan, akce]) => { __remote(`chat/plan/${rid}/${id}`, plan); if (akce) __remote("akce/" + id, akce) }, [body.rid, out.id, server.chat.plan[body.rid][out.id], server.akce?.[out.id] || null])
+        await page.evaluate(([rid, plan, akce]) => { __remote(`chat/plan/${rid}`, plan); __remote("akce", akce) }, [body.rid, server.chat.plan?.[body.rid] || null, server.akce || null]).catch(e => console.log("   sync stránky selhal:", e.message.split("\n")[0]))
       } catch (e) { await r.fulfill({ status: e.code || 500, contentType: "application/json", headers: cors, body: JSON.stringify({ error: e.message }) }) }
     })
     await page.goto("http://localhost:8769/?platform=windows" + hash)
@@ -148,21 +150,73 @@ const dbOf = tree => {
   const bt = await ban.page.textContent(".call-banner.sched")
   t("člen vidí pruh nejbližšího naplánovaného hovoru kanálu s názvem a časem", /Naplánovaný hovor/.test(bt) && /Porada před koncertem/.test(bt) && /dnes v \d+:\d\d|zítra v \d+:\d\d/.test(bt), bt)
   t("vzdálený, zrušený, smazaný a cizí plán se v pruhu nepočítají", !/Za týden|Zrušená|Smazaná|Jiný kanál/.test(bt))
-  t("vlastní plán bez akce lze z pruhu zrušit", !!(await ban.page.$(".call-banner.sched [data-act=call-plan-del]")))
+  t("vlastní plán bez akce lze z pruhu upravit i zrušit (nabídka)", !!(await ban.page.$(".call-banner.sched [data-act=call-plan-menu]")))
   await ban.page.screenshot({ path: OUT + "/03-banner.png" })
   await ban.page.click(".call-banner.sched [data-act=call-open]"); await ban.page.waitForSelector("#call-join")
   t("„Připojit se“ v pruhu otevře přípravné okno hovoru", /Zahájit hovor|Připojit se k hovoru/.test(await ban.page.textContent(".modal-head")))
   await ban.page.click(".modal-foot [data-act=close-modal]"); await ban.page.waitForTimeout(400)
-  await ban.page.click(".call-banner.sched [data-act=call-plan-del]"); await ban.page.waitForSelector("[data-act=confirm-ok]"); await ban.page.click("[data-act=confirm-ok]"); await ban.page.waitForTimeout(500)
+  // úprava vlastního plánu bez akce
+  const menuItem = async (p, label) => { await p.click(".call-banner.sched [data-act=call-plan-menu]"); await p.click(`.menu button:has-text("${label}"), [role=menu] button:has-text("${label}"), [role=menuitem]:has-text("${label}")`) }
+  await menuItem(ban.page, "Upravit nebo přesunout"); await ban.page.waitForSelector("#cs-name")
+  const pre = await ban.page.evaluate(() => ({ name: document.querySelector("#cs-name").value, date: document.querySelector("#cs-date").value, start: document.querySelector("#cs-start").value, akce: !!document.querySelector("[data-act=call-sch-akce]"), title: document.querySelector(".modal-head h2").textContent }))
+  t("formulář úpravy je předvyplněný hodnotami plánu a nenabízí propsání", pre.name === "Porada před koncertem" && pre.date === planSeed.gen.soon.date && pre.start === planSeed.gen.soon.start && !pre.akce && /Upravit/.test(pre.title), JSON.stringify(pre))
+  await ban.page.screenshot({ path: OUT + "/05-edit.png" })
+  const nq = reqs.length
+  await ban.page.fill("#cs-name", "Porada přesunutá"); await ban.page.fill("#cs-start", hm(inH(1))); await ban.page.fill("#cs-end", ""); await ban.page.fill("#cs-date", ymd(inH(1))); await ban.page.click("#cs-ok"); await ban.page.waitForTimeout(600)
+  const urq = reqs.at(-1)
+  t("úprava odešle akci update s id plánu", reqs.length === nq + 1 && urq.body.action === "update" && urq.body.id === "soon" && urq.body.start === hm(inH(1)) && urq.body.name === "Porada přesunutá" && urq.who === "uid_me", JSON.stringify(urq?.body))
+  t("po uložení se pruh přepíše na nový název a čas", /Porada přesunutá/.test(await ban.page.textContent(".call-banner.sched")) && await ban.page.textContent(".call-banner.sched").then(x => x.includes(hm(inH(1)))))
+  const mt = await tree(ban.page)
+  t("v kanálu je zpráva o změně hovoru", Object.values(mt.chat.messages.gen).some(m => /Hovor „Porada přesunutá“ se mění/.test(m.text || "") && m.text.includes(hm(inH(1)))))
+  // zrušení vlastního plánu
+  await menuItem(ban.page, "Zrušit hovor"); await ban.page.waitForSelector("[data-act=confirm-ok]")
+  t("potvrzení u plánu bez akce neslibuje smazání v 10base", !/10base/.test(await ban.page.textContent(".modal .lead")))
+  await ban.page.click("[data-act=confirm-ok]"); await ban.page.waitForTimeout(600)
   const bt2 = await tree(ban.page)
-  t("zrušení plánu ho smaže z databáze a pruh ukáže další naplánovaný hovor", !bt2.chat.plan.gen.soon && /Přejmenovaná porada/.test(await ban.page.textContent(".call-banner.sched")), await ban.page.textContent(".call-banner.sched"))
-  t("plán propsaný do 10base bere název z akce a zrušit ho z 10chat nejde", !(await ban.page.$(".call-banner.sched [data-act=call-plan-del]")))
+  t("zrušení plánu ho smaže (server) a pruh ukáže další naplánovaný hovor", !bt2.chat.plan.gen.soon && !reqs.at(-1).server.chat.plan.gen.soon && /Přejmenovaná porada/.test(await ban.page.textContent(".call-banner.sched")), await ban.page.textContent(".call-banner.sched"))
+  t("zpráva o zrušení je v kanálu", Object.values(bt2.chat.messages.gen).some(m => /Naplánovaný hovor „Porada přesunutá“ je zrušen/.test(m.text || "")))
+  t("plán propsaný do 10base: člen úpravu ani zrušení nenabídne", !(await ban.page.$(".call-banner.sched [data-act=call-plan-menu]")))
   logs.push(await ban.page.evaluate(() => __mockLog.slice()), "uid_me")
   await ban.ctx.close()
   const adm2 = await user("uid_adm", { extra: withPlan({ gen: { x: { name: "Cizí plán", ...hh(2), uid: "uid_me", ts: now } } }) })
   await adm2.page.waitForSelector(".call-banner.sched")
-  t("správce může zrušit i cizí plán", !!(await adm2.page.$(".call-banner.sched [data-act=call-plan-del]")))
+  t("správce může upravit i zrušit cizí plán", !!(await adm2.page.$(".call-banner.sched [data-act=call-plan-menu]")))
   await adm2.ctx.close()
+  // ── obousměrně: plán propsaný do 10base ──
+  const lk0 = withPlan({ gen: { lnk: { name: "Starý název", ...hh(5), uid: "uid_adm", ts: now, akceId: "ak1" } } }, akceSeed)
+  lk0.dochazka = { d1: { id: "d1", id_akce: "ak1", email: "me@x.cz" }, d2: { id: "d2", id_akce: "ak1", email: "adm@x.cz" }, d3: { id: "d3", id_akce: "jiná", email: "me@x.cz" } }
+  const bs = await user("uid_adm", { extra: lk0 })
+  await bs.page.waitForSelector(".call-banner.sched")
+  t("pruh propsaného plánu bere název z akce ve 10base", /Přejmenovaná porada/.test(await bs.page.textContent(".call-banner.sched")))
+  await bs.page.evaluate(() => __remote("akce/ak1/name", "Změna ve 10base")); await bs.page.waitForTimeout(200)
+  t("přejmenování akce ve 10base se hned projeví v pruhu", /Změna ve 10base/.test(await bs.page.textContent(".call-banner.sched")))
+  await bs.page.evaluate(([d, s]) => { __remote("akce/ak1/date", d); __remote("akce/ak1/start", s) }, [ymd(inH(1)), hm(inH(1))]); await bs.page.waitForTimeout(200)
+  const m1 = await bs.page.textContent(".call-banner.sched")
+  t("přesunutí akce ve 10base se hned projeví v čase pruhu", m1.includes(hm(inH(1))) && !m1.includes(hm(inH(5))), m1)
+  await menuItem(bs.page, "Upravit nebo přesunout"); await bs.page.waitForSelector("#cs-name")
+  const prev = await bs.page.evaluate(() => ({ name: document.querySelector("#cs-name").value, start: document.querySelector("#cs-start").value }))
+  t("formulář úpravy bere aktuální hodnoty z akce v 10base, ne starý plán", prev.name === "Změna ve 10base" && prev.start === hm(inH(1)), JSON.stringify(prev))
+  t("formulář propsaného plánu říká, že změna půjde i do 10base", /10base/.test(await bs.page.textContent(".call-sch-hint")))
+  await bs.page.fill("#cs-name", "Z 10chat do 10base"); await bs.page.fill("#cs-date", ymd(inH(30))); await bs.page.fill("#cs-start", "09:15"); await bs.page.fill("#cs-end", "10:00"); await bs.page.click("#cs-ok"); await bs.page.waitForTimeout(600)
+  const sv = reqs.at(-1).server
+  t("úprava v 10chat změní akci v 10base (název, den, čas) a zařadí aktualizaci do kalendáře", sv.akce.ak1.name === "Z 10chat do 10base" && sv.akce.ak1.date === ymd(inH(30)) && sv.akce.ak1.start === "09:15" && sv.akce.ak1.end === "10:00" && Object.values(sv.calendar_sync_queue || {}).some(x => x.action === "update" && x.event_id === "ak1"))
+  t("akce ve 10base zůstala propojená s hovorem", sv.akce.ak1.call_url === undefined || sv.akce.ak1.chat_rid === "gen")
+  t("a pruh (za víc než 24 hodin) se schová, protože hovor je později", !(await bs.page.$(".call-banner.sched")))
+  await bs.page.evaluate(([d, s]) => { __remote("akce/ak1/date", d); __remote("akce/ak1/start", s) }, [ymd(inH(2)), hm(inH(2))]); await bs.page.waitForTimeout(200)
+  t("po přesunu zpět ve 10base se pruh znovu objeví", !!(await bs.page.$(".call-banner.sched")))
+  await menuItem(bs.page, "Zrušit hovor"); await bs.page.waitForSelector("[data-act=confirm-ok]")
+  t("potvrzení u propsaného plánu varuje, že se smaže i akce v 10base", /10base/.test(await bs.page.textContent(".modal .lead")))
+  await bs.page.click("[data-act=confirm-ok]"); await bs.page.waitForTimeout(600)
+  const sv2 = reqs.at(-1).server
+  t("zrušení v 10chat smaže akci v 10base i její docházku, cizí docházka zůstane", !sv2.akce?.ak1 && Object.keys(sv2.dochazka).join() === "d3" && !sv2.chat.plan.gen.lnk)
+  t("do fronty kalendáře přijde smazání", Object.values(sv2.calendar_sync_queue || {}).some(x => x.action === "delete" && x.event_id === "ak1"))
+  t("pruh po zrušení zmizí", !(await bs.page.$(".call-banner.sched")))
+  await bs.ctx.close()
+  const gone = await user("uid_me", { extra: withPlan({ gen: { lnk: { name: "Starý název", ...hh(5), uid: "uid_adm", ts: now, akceId: "ak1" } } }, akceSeed) })
+  await gone.page.waitForSelector(".call-banner.sched")
+  await gone.page.evaluate(() => __remote("akce/ak1", null)); await gone.page.waitForTimeout(300)
+  t("smazání akce ve 10base schová pruh i bez zásahu serveru", !(await gone.page.$(".call-banner.sched")))
+  await gone.ctx.close()
   const live = await user("uid_me", { extra: (() => { const sd = withPlan(planSeed, akceSeed); sd.chat.calls = { gen: { p: { uid_adm: { ts: now, n: "Správce" } } } }; return sd })() })
   await live.page.waitForSelector(".call-banner", { timeout: 4000 })
   t("při běžícím hovoru má přednost pruh „Probíhá hovor“", /Probíhá hovor/.test(await live.page.textContent(".call-banner")) && !(await live.page.$(".call-banner.sched")))

@@ -75,11 +75,11 @@ const chat = {
       $other: { ".validate": false }
     }
   },
-  // naplánované hovory (/chat/plan/{rid}/{id}): zakládá je jen server (funkce chatCallSchedule), klient smí plán zrušit (autor nebo správce)
+  // naplánované hovory (/chat/plan/{rid}/{id}): zakládá, mění a ruší je jen server (funkce chatCallSchedule), klient je jen čte
   plan: {
     $rid: {
       ".read": canRead("$rid"),
-      $pid: { ".write": `${M} && data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || ${MOD})` }
+      $pid: { ".write": false }
     }
   },
   // konferenční hovory: kdo je právě v hovoru místnosti (p/{uid}); zapisuje se jen sám za sebe, členové s právem psát, host nikdy. Pryč se člen smí odepsat vždy, správce smí uklidit cizí zbytky.

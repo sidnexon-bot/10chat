@@ -1654,7 +1654,7 @@ const Call = createCall({
   S, F, R, user: () => F.auth.currentUser,
   nameOf, firstName, avatar, roleOf, memberOfUid, levelOf, levelFor, roomTitle, inboxArr, isTouch, isMuted: muted, sendMessage, msgText: m => (m.text ? renderText(m.text, textCtx()) : ""), msgLabel: m => M.mediaLabel(m),
   toast, openModal, closeModal,
-  rerender: () => { renderHead(); renderRooms() }, akce: () => Feed.allAkce(), isMod, confirmDialog
+  rerender: () => { renderHead(); renderRooms() }, akce: () => Feed.allAkce(), isMod, confirmDialog, openMenu
 })
 
 const ACTIONS = {

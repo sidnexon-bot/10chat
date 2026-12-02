@@ -17,11 +17,13 @@ const mk = () => ({
 })
 const dbOf = tree => {
   const get = p => String(p).split("/").filter(Boolean).reduce((c, k) => c == null ? undefined : c[k], tree) ?? null
+  const put = (path, v) => { const parts = path.split("/").filter(Boolean); let c = tree; for (const x of parts.slice(0, -1)) { if (v === null && c[x] == null) return; c = c[x] ??= {} } if (v === null) delete c[parts.at(-1)]; else c[parts.at(-1)] = v }
   let n = 0
   return { ref: p => ({
     get: async () => ({ val: () => get(p) }),
     push: () => ({ key: "k" + (++n) }),
-    update: async o => { for (const [k, v] of Object.entries(o)) { const parts = (String(p) + "/" + k).split("/").filter(Boolean); let c = tree; parts.slice(0, -1).forEach(x => c = c[x] ??= {}); c[parts.at(-1)] = v } }
+    remove: async () => put(String(p), null),
+    update: async o => { for (const [k, v] of Object.entries(o)) put(String(p) + "/" + k, v) }
   }) }
 }
 let fails = 0
@@ -71,5 +73,46 @@ const run = async (uid, b, tree = mk()) => { try { return { ok: true, tree, ...(
   ]) { const x = await run(uid, b); ok(n + " se zamítne", !x.ok && x.code === code, x.ok ? "prošlo" : x.code + " " + x.msg); if (!x.ok) ok("  a nic se nezapsalo", !x.tree.akce && !x.tree.dochazka && !x.tree.chat.plan) }
   const today = await run("adm", body({ date: new Date(now).toLocaleDateString("sv-SE", { timeZone: "Europe/Prague" }) }))
   ok("dnešní den je povolený", today.ok, today.msg)
+  // ── úprava, přesun a zrušení ──
+  const act = async (fn, uid, b, tree) => { try { return { ok: true, tree, ...(await call[fn]({ db: dbOf(tree), user: { uid }, body: b }, b)) } } catch (e) { return { ok: false, code: e.code, msg: e.message, tree } } }
+  const withBoth = async () => { const tree = mk(); const c1 = await call.schedule({ db: dbOf(tree), user: { uid: "adm" } }, body()); const c2 = await call.schedule({ db: dbOf(tree), user: { uid: "me" } }, body({ akce: false, name: "Jen kanál" })); tree.dochazka.extra = { id: "extra", id_akce: "jiná", email: "x@x.cz" }; tree.program = { p1: { id: "p1", id_akce: c1.id }, p2: { id: "p2", id_akce: "jiná" } }; tree.grilovacka_items = { [c1.id]: { a: 1 } }; tree.akce[c1.id].google_event_id = "gcal123"; return { tree, a: c1.id, p: c2.id } }
+  const day2 = new Date(now + 864e5 * 2).toLocaleDateString("sv-SE", { timeZone: "Europe/Prague" })
+  let w = await withBoth()
+  let u = await act("updatePlan", "adm", { rid: "gen", id: w.a, name: "Přejmenováno", date: day2, start: "17:00", end: "18:00" }, w.tree)
+  ok("úprava plánu propsaného do 10base změní název, den a čas v plánu i v akci", u.ok && w.tree.akce[w.a].name === "Přejmenováno" && w.tree.akce[w.a].date === day2 && w.tree.akce[w.a].start === "17:00" && w.tree.akce[w.a].end === "18:00" && w.tree.chat.plan.gen[w.a].date === day2 && w.tree.chat.plan.gen[w.a].name === "Přejmenováno", u.msg)
+  ok("akce po úpravě dál nese odkaz na hovor, typ i značku kanálu", w.tree.akce[w.a].call_url.endsWith("/call/gen") && w.tree.akce[w.a].type === "Schůzka" && w.tree.akce[w.a].chat_rid === "gen")
+  const qs = Object.values(w.tree.calendar_sync_queue)
+  ok("do fronty kalendáře přijde úprava s novým časem", qs.some(x => x.action === "update" && x.event_id === w.a && x.event_data.start === "17:00" && x.event_data.date === day2))
+  ok("docházka ani zbytek akce se úpravou nezmění", Object.values(w.tree.dochazka).filter(d => d.id_akce === w.a).length === 4)
+  u = await act("updatePlan", "adm", { rid: "gen", id: w.a, name: "Bez konce", date: day2, start: "17:00", end: "" }, w.tree)
+  ok("odstranění konce vymaže konec v plánu i v akci", u.ok && w.tree.akce[w.a].end === "" && !("end" in w.tree.chat.plan.gen[w.a]))
+  u = await act("updatePlan", "me", { rid: "gen", id: w.p, name: "Můj plán", date: day2, start: "10:00", end: "" }, w.tree)
+  ok("autor upraví plán bez akce (akce se nezakládá)", u.ok && w.tree.chat.plan.gen[w.p].name === "Můj plán" && u.akce === false && Object.keys(w.tree.akce).length === 1, u.msg)
+  ok("člen nesmí upravit hovor propsaný do 10base", (await act("updatePlan", "me", { rid: "gen", id: w.a, name: "X", date: day2, start: "10:00" }, w.tree)).code === 403)
+  ok("cizí plán bez akce člen neupraví", (await act("updatePlan", "ro", { rid: "gen", id: w.p, name: "X", date: day2, start: "10:00" }, w.tree)).code === 403)
+  ok("správce upraví cizí plán bez akce", (await act("updatePlan", "adm", { rid: "gen", id: w.p, name: "Správcem", date: day2, start: "11:00" }, w.tree)).ok)
+  ok("úprava do minulosti se zamítne a nic se nezmění", (await act("updatePlan", "adm", { rid: "gen", id: w.a, name: "Minulost", date: "2020-01-01", start: "10:00" }, w.tree)).code === 400 && w.tree.akce[w.a].name === "Bez konce")
+  ok("úprava neexistujícího plánu vrátí 404", (await act("updatePlan", "adm", { rid: "gen", id: "nic", name: "X", date: day2, start: "10:00" }, w.tree)).code === 404)
+  ok("plán z jiné místnosti jde upravit jen s přístupem k té místnosti", (await act("updatePlan", "adm", { rid: "old", id: w.a, name: "X", date: day2, start: "10:00" }, w.tree)).code === 403)
+  // zrušení
+  const dp = await act("deletePlan", "me", { rid: "gen", id: w.a }, w.tree)
+  ok("člen nesmí zrušit hovor propsaný do 10base", dp.code === 403 && w.tree.akce[w.a])
+  ok("autor zruší plán bez akce, akce ani docházka zůstanou", (await act("deletePlan", "me", { rid: "gen", id: w.p }, w.tree)).ok && !w.tree.chat.plan.gen[w.p] && w.tree.akce[w.a] && Object.keys(w.tree.dochazka).length === 5)
+  const del = await act("deletePlan", "adm", { rid: "gen", id: w.a }, w.tree)
+  ok("správce zruší propsaný hovor: plán i akce jsou pryč", del.ok && !w.tree.akce[w.a] && !w.tree.chat.plan?.gen?.[w.a], del.msg)
+  ok("zruší se i docházka, program a položky grilovačky jen té akce", Object.keys(w.tree.dochazka).join() === "extra" && Object.keys(w.tree.program).join() === "p2" && !w.tree.grilovacka_items?.[w.a])
+  const dq = Object.values(w.tree.calendar_sync_queue).filter(x => x.action === "delete")
+  ok("do fronty kalendáře přijde smazání se zápisem Google události", dq.length === 1 && dq[0].event_id === w.a && dq[0].event_data.google_event_id === "gcal123")
+  ok("opakované zrušení vrátí 404", (await act("deletePlan", "adm", { rid: "gen", id: w.a }, w.tree)).code === 404)
+  // akce změněná nebo smazaná jako první v 10base
+  w = await withBoth(); delete w.tree.akce[w.a]
+  u = await act("updatePlan", "adm", { rid: "gen", id: w.a, name: "X", date: day2, start: "10:00" }, w.tree)
+  ok("úprava plánu, jehož akce byla smazána v 10base, vrátí 410 a plán odstraní", u.code === 410 && !w.tree.chat.plan.gen[w.a])
+  w = await withBoth(); delete w.tree.akce[w.a]
+  ok("zrušení plánu, jehož akce už v 10base není, smaže jen plán", (await act("deletePlan", "adm", { rid: "gen", id: w.a }, w.tree)).ok && !w.tree.chat.plan.gen[w.a] && !Object.values(w.tree.calendar_sync_queue || {}).some(x => x.action === "delete"))
+  // úklid plánu po smazání akce v 10base (spouštěč)
+  w = await withBoth(); const gone = w.tree.akce[w.a]; delete w.tree.akce[w.a]
+  ok("smazání akce v 10base odstraní plán z kanálu", await call.cleanupPlan(dbOf(w.tree), w.a, gone) && !w.tree.chat.plan.gen[w.a] && w.tree.chat.plan.gen[w.p])
+  ok("úklid ignoruje akce bez značky kanálu a nic nesmaže", (await call.cleanupPlan(dbOf(w.tree), w.p, { id: w.p, name: "bez značky" })) === false && w.tree.chat.plan.gen[w.p])
   console.log(fails ? `\n${fails} selhalo` : "\nVšechny kontroly prošly"); process.exit(fails ? 1 : 0)
 })()
