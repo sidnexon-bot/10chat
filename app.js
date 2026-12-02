@@ -862,10 +862,12 @@ function renderComposer(force) {
   }
   el.innerHTML = `${banner}<div class="tray hidden" id="tray" aria-live="polite"></div><div class="ac hidden" id="ac" role="listbox" aria-label="Návrhy"></div>
     <form class="comp" id="comp-form" autocomplete="off">
-      <button type="button" class="icon-btn" data-act="comp-at" aria-label="Zmínit člena nebo kanál" title="Zmínit (@)">${ic("at")}</button>
-      ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="attach" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button><input type="file" id="file-in" multiple hidden>`}
-      <textarea id="msg-input" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="Aa" aria-label="${esc(room.type === "thread" ? "Zpráva do vlákna " + room.name : "Zpráva do #" + room.name)}" enterkeyhint="send"></textarea>
-      ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="media-pick" aria-label="Samolepky a GIFy" title="Samolepky a GIFy">${ic("sticker")}</button>`}
+      <div class="fc-write"><textarea id="msg-input" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="Napsat zprávu…" aria-label="${esc(room.type === "thread" ? "Zpráva do vlákna " + room.name : "Zpráva do #" + room.name)}" enterkeyhint="send"></textarea></div>
+      <div class="fc-tools">
+        <button type="button" class="icon-btn" data-act="comp-at" aria-label="Zmínit člena nebo kanál" title="Zmínit (@)">${ic("at")}</button>
+        <button type="button" class="icon-btn" data-act="comp-emoji" aria-label="Vložit emoji" title="Vložit emoji">${ic("smile")}</button>
+        ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="photo" aria-label="Přiložit fotku" title="Přiložit fotku">${ic("image")}</button><button type="button" class="icon-btn" data-act="attach" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button><button type="button" class="icon-btn" data-act="media-pick" aria-label="Samolepky a GIFy" title="Samolepky a GIFy">${ic("sticker")}</button><input type="file" id="file-in" multiple hidden>`}
+      </div>
       <button type="submit" class="icon-btn send" id="btn-send" aria-label="Odeslat" title="Odeslat">${ic("send")}</button>
     </form>`
   const ta = $("#msg-input")
@@ -881,7 +883,19 @@ function renderComposer(force) {
   if (S.editing || S.replyTo) ta.focus()
 }
 function saveDraft() { const ta = $("#msg-input"); if (ta && S.rid && !S.editing) { S.draft[S.rid] = ta.value } }
-function autosize(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 180) + "px" }
+function autosize(ta) {
+  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 180) + "px" }
+  fit()
+  // pole pro zprávu: tlačítka vedle textu, dokud se text vejde na řádek (a zástupnému textu zbývá místo); jinak pod něj, a to platí, dokud pole není prázdné
+  const box = ta.closest(".composer .comp"); if (!box) return
+  if (!ta.value) {
+    box.classList.remove("multi"); fit()
+    if (ta.offsetParent && ta.clientWidth < 170) { box.classList.add("multi"); fit() }
+    return
+  }
+  const cs = getComputedStyle(ta), one = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+  if (!box.classList.contains("multi") && (ta.value.includes("\n") || ta.scrollHeight > one * 1.4)) { box.classList.add("multi"); fit() }
+}
 
 // ── Přílohy, samolepky a GIFy ───────────────────────────────────────
 function addFiles(files) {
@@ -1728,7 +1742,9 @@ const ACTIONS = {
   profile: el => profileDialog(el.dataset.uid),
   "read-all": () => { const upd = {}; inboxArr().forEach(n => { if (!n.read) upd[`inbox/${S.uid}/${n.id}/read`] = true }); F.update(R(""), upd).catch(fail) },
   "ac-pick": el => pickAc(+el.dataset.i),
-  attach: () => $("#file-in")?.click(),
+  attach: () => { const f = $("#file-in"); if (f) { f.accept = ""; f.click() } },
+  photo: () => { const f = $("#file-in"); if (f) { f.accept = "image/*"; f.click() } },
+  "comp-emoji": el => openEmojiPicker(el, null, e => { const ta = $("#msg-input"); if (!ta) return; const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + e + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); ta.dispatchEvent(new Event("input")) }, "Emoji"),
   "media-pick": el => openMediaPicker(el),
   "tray-del": el => { const l = S.pend[S.rid] || [], i = l.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = l.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl); if (!l.length) delete S.pend[S.rid]; renderTray() } },
   lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
@@ -1759,6 +1775,7 @@ $("#list").addEventListener("scroll", () => { pinned = atBottom(); if (pinned) {
 $("#list").addEventListener("load", e => { if (pinned && e.target.tagName === "IMG") { const l = $("#list"); l.scrollTop = l.scrollHeight } }, true)
 addEventListener("focus", markRead)
 addEventListener("hashchange", () => { closePop() })
+addEventListener("resize", () => { const ta = $("#msg-input"); if (ta) autosize(ta) })
 
 // ladicí a testovací přístup (jen čtení stavu)
 globalThis.__chat = { S }

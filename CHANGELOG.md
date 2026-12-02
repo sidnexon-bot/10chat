@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.12.0 (2. 12. 2026)
+Pole pro psaní zprávy v chatu jako na zdi.
+- **Rozložení:** zástupný text („Napsat zprávu…“) nebo text vlevo, vedle skupina tlačítek (zmínka, emoji, fotka, soubor, samolepky a GIF) a vpravo Odeslat. Jakmile je text delší než řádek nebo obsahuje nový řádek, tlačítka sjedou o řádek níž (třída `multi` na `.comp`, řídí `autosize()`); na úzkém telefonu je zástupný text na prvním řádku a tlačítka pod ním.
+- **Nová tlačítka:** emoji vloží znak na pozici kurzoru, fotka nabízí jen obrázky. Při úpravě zprávy zůstává zmínka a emoji.
+- Dřív byla tlačítka rozdělená kolem textu (zmínka a soubor vlevo, samolepky a odeslání vpravo) a zástupný text byl „Aa“.
+
 ## 2.11.0 (2. 12. 2026)
 Zprávy s obrázky a GIFem bez bubliny, pole „Co je nového?“ bez karty.
 - **Chat:** zpráva, která obsahuje jen obrázky nebo jen GIF (bez textu, citace, odkazu a jiných příloh), se zobrazí bez bubliny, jen se zaoblenými rohy (třída `media-only`, stejně jako u samolepek). Obrázek má největší šířku 360 px (nejvýš 72 % obrazovky) a výšku 380 px; více obrázků tvoří mřížku stejné šířky. Zpráva s textem, odpovědí nebo souborem si bublinu nechává.
