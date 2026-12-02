@@ -1583,8 +1583,6 @@ function settingsDialog() {
     <h3 class="sec2">Ladění</h3>
     <div class="set-row"><div><b>Diagnostika rozložení</b><small>Ukáže rozměry plochy a barevné čáry okrajů. Pro hledání chyb zobrazení; pošlete mi snímek obrazovky.</small></div>
       <button class="switch${lsGet("10chat_debug") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_debug") === "1"}" data-act="debug-toggle" aria-label="Diagnostika rozložení"><i></i></button></div>
-    <div class="set-row"><div><b>Zkusit opravu mezery (iPhone)</b><small>Roztáhne aplikaci na celou výšku obrazovky. Zkouška: nepomůže-li, vypněte.</small></div>
-      <button class="switch${lsGet("10chat_fullh") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_fullh") === "1"}" data-act="fullh-toggle" aria-label="Zkusit opravu mezery"><i></i></button></div>
     <h3 class="sec2">Další aplikace 10men</h3>
     <div class="links">${[["10base", "https://app.10men.cz"], ["10space", "https://space.10men.cz"], ["10korun", "https://cash.10men.cz"], ["Marek", "https://marek.10men.cz"]].map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(n)}${ic("external")}</a>`).join("")}</div>
     ${isMod() ? `<h3 class="sec2">Správa</h3><div class="links"><button class="btn" data-act="new-channel">Nový kanál</button><button class="btn" data-act="manage-roles">Správa rolí</button></div>` : ""}
@@ -1754,7 +1752,6 @@ const ACTIONS = {
   camera: () => M.takePhoto({ fileInput: $("#file-in"), openModal, closeModal, toast, onFile: f => addFiles([f]) }),
   "comp-emoji": el => openEmojiPicker(el, null, e => { const ta = $("#msg-input"); if (!ta) return; const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + e + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); ta.dispatchEvent(new Event("input")) }, "Emoji"),
   "media-pick": el => openMediaPicker(el),
-  "fullh-toggle": el => { const on = lsGet("10chat_fullh") !== "1"; lsSet("10chat_fullh", on ? "1" : ""); el.classList.toggle("on", on); el.setAttribute("aria-checked", on); window.dispatchEvent(new Event("resize")) },
   "debug-toggle": el => { const on = lsGet("10chat_debug") !== "1"; lsSet("10chat_debug", on ? "1" : ""); el.classList.toggle("on", on); el.setAttribute("aria-checked", on); debugLayout(on) },
   "tray-del": el => { const l = S.pend[S.rid] || [], i = l.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = l.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl); if (!l.length) delete S.pend[S.rid]; renderTray() } },
   lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
@@ -1810,13 +1807,21 @@ function debugLayout(on) {
 }
 if (lsGet("10chat_debug") === "1") addEventListener("load", () => debugLayout(true))
 
+// iPhone, aplikace na ploše: okno bývá o výšku stavového řádku nižší než obrazovka (dolní oblast s lištou domů je mimo web, nelze do ní kreslit).
+// V tom případě nemá smysl počítat s dolní bezpečnou oblastí (třída vp-short nuluje --safe-b), jinak pod polem pro zprávu zbývá zbytečná mezera.
+function syncShortVp() {
+  const pr = document.getElementById("safe-probe") || Object.assign(document.createElement("div"), { id: "safe-probe", ariaHidden: "true" })
+  pr.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) 0"
+  if (!pr.isConnected) document.body.appendChild(pr)
+  const cs = getComputedStyle(pr), top = parseFloat(cs.paddingTop) || 0, bot = parseFloat(cs.paddingBottom) || 0
+  document.documentElement.classList.toggle("vp-short", navigator.standalone === true && top > 0 && bot > 0 && Math.abs(screen.height - innerHeight - top) <= 3)
+}
 // Rozměr viditelné plochy do CSS (--app-h, --app-t): na iPhonu je rozložení v aplikaci na ploše občas vyšší než viditelná plocha
 if (window.visualViewport) {
   const vv = visualViewport, syncVv = () => {
     const st = document.documentElement.style
-    // zkouška: v aplikaci na ploše hlásí iPhone okno o výšku stavového řádku nižší než obrazovka; volitelně se rozloží na celou obrazovku
-    const full = lsGet("10chat_fullh") === "1" && navigator.standalone === true && !document.activeElement?.matches?.("textarea, input")
-    st.setProperty("--app-h", Math.round(full ? Math.max(screen.height, vv.height) : vv.height) + "px"); st.setProperty("--app-t", Math.round(vv.offsetTop) + "px")
+    st.setProperty("--app-h", Math.round(vv.height) + "px"); st.setProperty("--app-t", Math.round(vv.offsetTop) + "px")
+    syncShortVp()
   }
   syncVv(); vv.addEventListener("resize", syncVv); vv.addEventListener("scroll", syncVv); addEventListener("resize", syncVv); addEventListener("focusout", () => setTimeout(syncVv, 200))
 }

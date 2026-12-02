@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.5 (2. 12. 2026)
+Mezera pod polem pro zprávu v aplikaci na ploše iPhonu: příčina určena.
+- **Příčina:** v aplikaci na ploše (iOS) je okno webu o výšku stavového řádku nižší než obrazovka (793 místo 852 px); dolních 59 px je mimo web (nativní oblast, do které se nedá kreslit; zkouška roztažení rozložení na celou obrazovku ukázala, že se ořízne). Pole pro zprávu tedy končí o tolik výš a navíc se počítalo s dolní bezpečnou oblastí (lištou domů), která v okně webu vůbec není.
+- **Úprava:** v takovém případě (`syncShortVp()` v `app.js`, třída `vp-short` na `html`) se dolní bezpečná oblast nuluje, takže pole pro zprávu má dole jen 10 px místo 22 px. Zbylých 59 px je mimo dosah webu.
+- Zkouška „roztáhnout na celou obrazovku“ z 2.14.4 odstraněna; diagnostika zůstává.
+
 ## 2.14.4 (2. 12. 2026)
 Zkouška opravy mezery pod polem pro zprávu v aplikaci na ploše iPhonu.
 - Diagnostika z iPhonu ukázala, že v aplikaci na ploše hlásí okno výšku 793 px (`innerHeight`, `visualViewport`, `100vh`), kdežto obrazovka má 852 px; rozdíl je horní bezpečná oblast (59 px). Aplikace i pole pro zprávu tak končí o tolik výš než obrazovka, přitom dolní bezpečná oblast (34 px) je hlášena správně.

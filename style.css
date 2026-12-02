@@ -1304,4 +1304,5 @@ button.fb:hover { background: var(--hover); }
   html[data-platform="apple"] .app[data-view="room"] { bottom: auto; top: var(--app-t, 0px); height: var(--app-h, 100%); }
 }
 .composer .comp textarea, .feed-comp .comp textarea, .fcomp .comp textarea { min-height: 38px; }
+html.vp-short { --safe-b: 0px; }   /* viz syncShortVp v app.js */
 
