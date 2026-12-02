@@ -1260,3 +1260,8 @@ button.fb:hover { background: var(--hover); }
 .composer .comp.multi .fc-tools { margin-left: -8px; }
 .composer .comp.multi .send { margin-left: auto; }
 
+/* Okno foťáku (počítač): živý náhled z kamery */
+.cam video { display: block; width: 100%; max-height: 60vh; border-radius: 12px; background: #000; object-fit: cover; }
+.cam-modal .modal-foot .btn.primary { display: inline-flex; align-items: center; gap: 6px; }
+.cam-modal .modal-foot .ic { width: 18px; height: 18px; }
+

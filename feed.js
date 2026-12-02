@@ -443,7 +443,7 @@ export function createFeed(h) {
           <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Co je nového?")}" aria-label="${label}" enterkeyhint="${post ? "enter" : "send"}"></textarea>
         </div>
         <div class="fc-tools">
-          ${tool("f-at", "at", "Zmínit člena", "Zmínit (@)")}${tool("f-emoji", "smile", "Vložit emoji")}${tool("f-photo", "image", "Přiložit fotku")}${tool("f-attach", "clip", "Přiložit soubor")}${post ? `<button type="button" class="icon-btn" data-act="f-poll" aria-label="Přidat anketu" title="Anketa" aria-pressed="false">${ic("poll")}</button>` : ""}${tool("f-gif", "sticker", "Vložit GIF")}
+          ${tool("f-camera", "camera", "Vyfotit")}${tool("f-emoji", "smile", "Vložit emoji")}${tool("f-photo", "image", "Přiložit fotku")}${tool("f-attach", "clip", "Přiložit soubor")}${post ? `<button type="button" class="icon-btn" data-act="f-poll" aria-label="Přidat anketu" title="Anketa" aria-pressed="false">${ic("poll")}</button>` : ""}${tool("f-gif", "sticker", "Vložit GIF")}
         </div>
         <button type="submit" class="icon-btn send" aria-label="${send}" title="${send}">${ic("send")}</button>
       </div></form>`
@@ -612,10 +612,12 @@ export function createFeed(h) {
       <button type="button" class="icon-btn sm" data-act="f-tray-del" data-ck="${esc(k)}" data-k="${esc(i.key)}" aria-label="Odebrat ${esc(i.name)}">${ic("close")}</button></div>`).join("") +
       (c.gif ? `<div class="tray-item ok"><img src="${esc(c.gif.p || c.gif.u)}" alt="GIF" referrerpolicy="no-referrer"><span class="tray-name"><b>GIF</b><small>${esc(c.gif.t || "Giphy")}</small></span><button type="button" class="icon-btn sm" data-act="f-tray-del" data-ck="${esc(k)}" data-k="gif" aria-label="Odebrat GIF">${ic("close")}</button></div>` : "")
   }
-  function pickFiles(k, accept = "") {
+  function feedFile(k) {
     let fin = $("#feed-file"); if (!fin) { fin = document.createElement("input"); fin.type = "file"; fin.id = "feed-file"; fin.hidden = true; fin.setAttribute("data-feed-file", ""); $("#feed").appendChild(fin) }
-    fin.multiple = isPost(k); fin.accept = accept; fin.dataset.ck = k; fin.click()
+    M.clearCapture(fin); fin.multiple = isPost(k); fin.dataset.ck = k
+    return fin
   }
+  function pickFiles(k, accept = "") { const fin = feedFile(k); fin.accept = accept; fin.click() }
 
   // GIF z Giphy (vyhledávání přes funkci chatGifs)
   function gifDialog(k) {
@@ -811,7 +813,7 @@ export function createFeed(h) {
       else val = mine.includes(o) ? null : o
       try { await F.set(path, val) } catch (e) { h.fail(e, "Hlas se nepodařilo uložit") }
     },
-    "f-at": el => { const ta = taOf(el.dataset.ck); if (!ta) return; ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@"; comp(el.dataset.ck).text = ta.value; ta.focus(); ta.dispatchEvent(new Event("input", { bubbles: true })) },
+    "f-camera": el => { const k = el.dataset.ck, fin = feedFile(k); fin.multiple = false; M.takePhoto({ fileInput: fin, openModal: h.openModal, closeModal: h.closeModal, toast: h.toast, onFile: f => addFiles(k, [f]) }) },
     "f-attach": el => pickFiles(el.dataset.ck),
     "f-photo": el => pickFiles(el.dataset.ck, "image/*"),
     "f-emoji": el => {

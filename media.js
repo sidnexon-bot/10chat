@@ -114,3 +114,30 @@ export function mediaLabel(m) {
   if (l.length > 1) return `Přílohy (${l.length})`
   return kindOf(l[0]) === "image" ? "Obrázek" : "Soubor: " + l[0].n
 }
+
+// Foťák: na telefonu a tabletu (dotykové ovládání) otevře nativní fotoaparát přes <input capture>, jinde živý náhled z kamery v okně a tlačítko Vyfotit.
+// fileInput je skrytý <input type=file>, který aplikace už má (po výběru ho zpracuje jeho change); capture z něj ostatní tlačítka sundávají (clearCapture).
+export const clearCapture = input => { if (input) { input.removeAttribute("capture"); input.accept = "" } }
+export function takePhoto({ fileInput, openModal, closeModal, toast, onFile }) {
+  if (matchMedia("(pointer: coarse)").matches && fileInput) { fileInput.accept = "image/*"; fileInput.setAttribute("capture", "environment"); fileInput.click(); return }
+  if (!navigator.mediaDevices?.getUserMedia) return toast("Tento prohlížeč neumí fotit.")
+  let stream = null, el = null
+  const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }).then(st => {
+    stream = st
+    el = openModal({ title: "Vyfotit", kind: "cam-modal", body: `<div class="cam"><video playsinline muted autoplay></video></div>`,
+      actions: `<button class="btn" data-act="close-modal">Zrušit</button><button class="btn primary" id="cam-shot">${ic("camera")} Vyfotit</button>`, onClose: stop })
+    const v = el.querySelector("video"); v.srcObject = st
+    el.querySelector("#cam-shot").addEventListener("click", () => {
+      if (!v.videoWidth) return
+      const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0)
+      c.toBlob(b => {
+        if (!b) return toast("Fotku se nepodařilo pořídit.")
+        const d = new Date(), p = n => String(n).padStart(2, "0")
+        const file = new File([b], `foto-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`, { type: "image/jpeg" })
+        stop(); closeModal(el); onFile(file)
+      }, "image/jpeg", 0.9)
+    })
+  }).catch(e => toast(/Permission|NotAllowed|Denied/i.test(e.name + e.message) ? "Prohlížeč nemá povolený přístup ke kameře." : "Kameru se nepodařilo zapnout."))
+}
+

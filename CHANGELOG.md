@@ -2,6 +2,13 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.13.0 (2. 12. 2026)
+Foťák místo zavináče v polích pro psaní.
+- **Tlačítko foťáku** (ikona fotoaparátu) je v chatu, na zdi u příspěvku, komentáře i odpovědi na prvním místě skupiny tlačítek místo zavináče. Zmínka se píše dál klávesou @ (návrhy členů a kanálů zůstávají).
+- **Telefon a tablet (dotykové ovládání):** otevře se nativní fotoaparát (`<input capture="environment">`, jen obrázky). **Počítač:** okno s živým náhledem z kamery a tlačítkem Vyfotit; fotka se uloží jako `foto-RRRRMMDD-HHMMSS.jpg` a přidá se do příloh. Při odepření přístupu ke kameře se ukáže hláška.
+- Tlačítko fotky (galerie) a souboru po foťáku `capture` nemají (`clearCapture()`), takže otevírají výběr fotek a souborů jako dřív. Při úpravě zprávy se foťák neukazuje (nelze přidávat přílohy).
+- Nová ikona `camera` v `util.js`, funkce `takePhoto()` a `clearCapture()` v `media.js`.
+
 ## 2.12.0 (2. 12. 2026)
 Pole pro psaní zprávy v chatu jako na zdi.
 - **Rozložení:** zástupný text („Napsat zprávu…“) nebo text vlevo, vedle skupina tlačítek (zmínka, emoji, fotka, soubor, samolepky a GIF) a vpravo Odeslat. Jakmile je text delší než řádek nebo obsahuje nový řádek, tlačítka sjedou o řádek níž (třída `multi` na `.comp`, řídí `autosize()`); na úzkém telefonu je zástupný text na prvním řádku a tlačítka pod ním.

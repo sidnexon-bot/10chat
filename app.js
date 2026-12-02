@@ -864,7 +864,7 @@ function renderComposer(force) {
     <form class="comp" id="comp-form" autocomplete="off">
       <div class="fc-write"><textarea id="msg-input" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="Napsat zprávu…" aria-label="${esc(room.type === "thread" ? "Zpráva do vlákna " + room.name : "Zpráva do #" + room.name)}" enterkeyhint="send"></textarea></div>
       <div class="fc-tools">
-        <button type="button" class="icon-btn" data-act="comp-at" aria-label="Zmínit člena nebo kanál" title="Zmínit (@)">${ic("at")}</button>
+        ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="camera" aria-label="Vyfotit" title="Vyfotit">${ic("camera")}</button>`}
         <button type="button" class="icon-btn" data-act="comp-emoji" aria-label="Vložit emoji" title="Vložit emoji">${ic("smile")}</button>
         ${S.editing ? "" : `<button type="button" class="icon-btn" data-act="photo" aria-label="Přiložit fotku" title="Přiložit fotku">${ic("image")}</button><button type="button" class="icon-btn" data-act="attach" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button><button type="button" class="icon-btn" data-act="media-pick" aria-label="Samolepky a GIFy" title="Samolepky a GIFy">${ic("sticker")}</button><input type="file" id="file-in" multiple hidden>`}
       </div>
@@ -1742,13 +1742,13 @@ const ACTIONS = {
   profile: el => profileDialog(el.dataset.uid),
   "read-all": () => { const upd = {}; inboxArr().forEach(n => { if (!n.read) upd[`inbox/${S.uid}/${n.id}/read`] = true }); F.update(R(""), upd).catch(fail) },
   "ac-pick": el => pickAc(+el.dataset.i),
-  attach: () => { const f = $("#file-in"); if (f) { f.accept = ""; f.click() } },
-  photo: () => { const f = $("#file-in"); if (f) { f.accept = "image/*"; f.click() } },
+  attach: () => { const f = $("#file-in"); if (f) { M.clearCapture(f); f.click() } },
+  photo: () => { const f = $("#file-in"); if (f) { M.clearCapture(f); f.accept = "image/*"; f.click() } },
+  camera: () => M.takePhoto({ fileInput: $("#file-in"), openModal, closeModal, toast, onFile: f => addFiles([f]) }),
   "comp-emoji": el => openEmojiPicker(el, null, e => { const ta = $("#msg-input"); if (!ta) return; const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + e + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); ta.dispatchEvent(new Event("input")) }, "Emoji"),
   "media-pick": el => openMediaPicker(el),
   "tray-del": el => { const l = S.pend[S.rid] || [], i = l.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = l.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl); if (!l.length) delete S.pend[S.rid]; renderTray() } },
   lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
-  "comp-at": () => { const ta = $("#msg-input"); if (!ta) return; ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@"; ta.focus(); ta.dispatchEvent(new Event("input")) },
   theme: el => { S.themePref = el.dataset.t; lsSet("10chat_theme", S.themePref); applyTheme(); $$("[data-act=theme]").forEach(b => { const on = b.dataset.t === S.themePref; b.classList.toggle("on", on); b.setAttribute("aria-checked", on) }) },
   "push-toggle": async el => { const on = el.classList.contains("on"); if (on) await disablePush(); else if (!(await enablePush())) return; el.classList.toggle("on", !on); el.setAttribute("aria-checked", String(!on)) },
   unmute: el => toggleMute(el.dataset.rid).then(() => { el.closest(".set-row")?.remove() })
