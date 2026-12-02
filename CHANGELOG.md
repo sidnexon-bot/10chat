@@ -2,6 +2,10 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.10 (2. 12. 2026)
+Pole pro zprávu v chatu má dole stejné odsazení jako pole komentáře.
+- Odsazení pod polem je 8 px plus celá dolní bezpečná oblast (dřív bezpečná oblast minus 12 px, tedy o 20 px méně). Při psaní zůstává 8 px.
+
 ## 2.14.9 (2. 12. 2026)
 Mezera pod polem pro zprávu na iPhonu: opraveno umístěním chatu.
 - Zkouška na iPhonu: s pevným umístěním chatu (`position: fixed`) zůstalo okno po klávesnici zkrácené (kick 4, vp-short true), s absolutním (režim C) ho přepočet z 2.14.8 opravil (kick 2, vp-short false). Absolutní umístění je teď výchozí na telefonu.
