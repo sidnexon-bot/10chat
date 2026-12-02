@@ -2,6 +2,10 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.3 (2. 12. 2026)
+Diagnostika rozložení pro hledání mezery pod polem pro zprávu na iPhonu.
+- **Nastavení, Ladění, Diagnostika rozložení:** přepínač zobrazí nahoře přehled rozměrů (okno, `visualViewport`, obrazovka, bezpečné oblasti, polohy aplikace, seznamu a pole pro zprávu) a vykreslí barevné čáry: červená okraj aplikace, zelená pole pro zprávu, azurová dolní okraj rozložení. Stav se pamatuje v zařízení; vypíná se stejným přepínačem. Slouží k určení příčiny mezery na iPhonu; po vyřešení se odstraní.
+
 ## 2.14.2 (2. 12. 2026)
 Zrcadla Instagramu, čitelný popisek, pokus o opravu mezery pod polem pro zprávu na iPhonu.
 - **Zrcadlové domény Instagramu** (`kkinstagram.com`, `ddinstagram.com` včetně `d.`/`g.`, `vxinstagram.com`, `instagramez.com`) se rozvinou na video stejně jako `instagram.com`. Rám se vždy skládá z `instagram.com`, odkaz pod videem vede na původní adresu `instagram.com`. Zdvojené domény typu `kkinstagram.com.evil.com` se nepřijmou.
