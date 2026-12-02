@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.12 (2. 12. 2026)
+Přepočet okna na iPhonu hned a jedním pokusem; zkouška záhlaví odstraněna.
+- Zkouška na iPhonu: při každém spuštění se aplikace dvakrát „kopla“ (`kick 2`): první pokus (jen měřítko) okno neopravil, druhý (spolu s přepnutím `viewport-fit`) ano. Každý pokus teď používá kombinaci, která zabrala, a první se spouští hned po načtení (dál i po 0,8 s, po odchodu z pole a po návratu do aplikace). Pojistka `kicking` brání překrývání pokusů.
+- Zkouška záhlaví z 2.14.11 (bez blur, nelepí) rozmazání pod stavovým řádkem nezměnila, byla odstraněna; blur nadpisu a profilu tedy pochází ze systému iOS, ne z blur záhlaví nebo jeho přilepení.
+
 ## 2.14.11 (2. 12. 2026)
 Zkouška záhlaví: rozmazání pod stavovým řádkem na iPhonu začíná příliš brzo (rozmazaný je i nadpis a profil, takže vrstva leží přes záhlaví).
 - **Nastavení, Zkouška záhlaví:** Výchozí, Bez blur (záhlaví bez `backdrop-filter`, plné pozadí), Nelepí (záhlaví `position: static`), Obojí. Slouží k určení, zda efekt vyvolává blur záhlaví, jeho přilepení, nebo systém (iOS 26). Po ověření se funkční režim udělá výchozím a zkouška odstraní.

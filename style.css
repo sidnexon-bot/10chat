@@ -1313,8 +1313,3 @@ html.vp-short { --safe-b: 0px; }   /* viz syncShortVp v app.js */
 }
 
 
-/* Zkouška záhlaví na iPhonu (Nastavení): 1 = bez backdrop-filter (plné pozadí), 2 = záhlaví nezůstává přilepené, 3 = obojí */
-@media (max-width: 768px) {
-  html:is([data-hd="1"], [data-hd="3"]) :is(.panel > .m-head, #feed-head) { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg); }
-  html:is([data-hd="2"], [data-hd="3"]) :is(.panel > .m-head, .app[data-view="feed"] .feed[data-v="wall"] #feed-head) { position: static; }
-}

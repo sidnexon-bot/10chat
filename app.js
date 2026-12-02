@@ -1583,10 +1583,6 @@ function settingsDialog() {
     <h3 class="sec2">Ladění</h3>
     <div class="set-row"><div><b>Diagnostika rozložení</b><small>Ukáže rozměry plochy a barevné čáry okrajů. Pro hledání chyb zobrazení; pošlete mi snímek obrazovky.</small></div>
       <button class="switch${lsGet("10chat_debug") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_debug") === "1"}" data-act="debug-toggle" aria-label="Diagnostika rozložení"><i></i></button></div>
-    <h3 class="sec2">Zkouška záhlaví (iPhone)</h3>
-    <div class="seg wide" role="radiogroup" aria-label="Režim záhlaví">${[["", "Výchozí"], ["1", "Bez blur"], ["2", "Nelepí"], ["3", "Obojí"]].map(([k, l]) => `<button role="radio" aria-checked="${(lsGet("10chat_hd") || "") === k}" class="${(lsGet("10chat_hd") || "") === k ? "on" : ""}" data-act="hd-set" data-v="${k}">${l}</button>`).join("")}</div>
-    <p class="ver" style="text-align:left">Zkouška rozmazání pod stavovým řádkem. Bez blur: záhlaví má plné pozadí. Nelepí: záhlaví se posouvá s obsahem. Po klepnutí se aplikace načte znovu.</p>
-    <h3 class="sec2">Další aplikace 10men</h3>
     <div class="links">${[["10base", "https://app.10men.cz"], ["10space", "https://space.10men.cz"], ["10korun", "https://cash.10men.cz"], ["Marek", "https://marek.10men.cz"]].map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(n)}${ic("external")}</a>`).join("")}</div>
     ${isMod() ? `<h3 class="sec2">Správa</h3><div class="links"><button class="btn" data-act="new-channel">Nový kanál</button><button class="btn" data-act="manage-roles">Správa rolí</button></div>` : ""}
     <p class="ver">10chat ${esc(v)}</p>`,
@@ -1755,7 +1751,6 @@ const ACTIONS = {
   camera: () => M.takePhoto({ fileInput: $("#file-in"), openModal, closeModal, toast, onFile: f => addFiles([f]) }),
   "comp-emoji": el => openEmojiPicker(el, null, e => { const ta = $("#msg-input"); if (!ta) return; const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + e + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); ta.dispatchEvent(new Event("input")) }, "Emoji"),
   "media-pick": el => openMediaPicker(el),
-  "hd-set": el => { lsSet("10chat_hd", el.dataset.v || ""); location.reload() },
   "debug-toggle": el => { const on = lsGet("10chat_debug") !== "1"; lsSet("10chat_debug", on ? "1" : ""); el.classList.toggle("on", on); el.setAttribute("aria-checked", on); debugLayout(on) },
   "tray-del": el => { const l = S.pend[S.rid] || [], i = l.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = l.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl); if (!l.length) delete S.pend[S.rid]; renderTray() } },
   lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
@@ -1785,7 +1780,6 @@ $("#list").addEventListener("scroll", () => { pinned = atBottom(); if (pinned) {
 $("#list").addEventListener("load", e => { if (pinned && e.target.tagName === "IMG") { const l = $("#list"); l.scrollTop = l.scrollHeight } }, true)
 addEventListener("focus", markRead)
 addEventListener("hashchange", () => { closePop() })
-document.documentElement.dataset.hd = lsGet("10chat_hd") || ""   // zkouška záhlaví (viz style.css, data-hd)
 // Diagnostika rozložení (Nastavení, Ladění): rozměry plochy, bezpečné oblasti a barevné čáry okrajů aplikace (červená), pole pro zprávu (zelená) a dolního okraje rozložení (azurová)
 let dbgTimer = null
 function debugLayout(on) {
@@ -1825,16 +1819,17 @@ function syncShortVp() {
   return short
 }
 // iOS po otevření a zavření klávesnice (a někdy hned po spuštění) zkrátí okno o stavový řádek a samo se nespraví. Krátká změna meta viewport přinutí WebKit okno přepočítat.
-let kickN = 0
+let kickN = 0, kicking = false
 function kickViewport() {
+  if (kicking) return
   if (!syncShortVp()) { kickN = 0; return }
   if (kickN >= 4 || document.activeElement?.matches?.("textarea, input")) return
   const m = document.querySelector('meta[name="viewport"]'); if (!m) return
-  kickN++; window.__kick = kickN
+  kickN++; window.__kick = kickN; kicking = true
   const orig = m.getAttribute("content")
-  // 1. pokus mění jen měřítko, další navíc krátce přepnou viewport-fit (WebKit tím znovu spočítá bezpečné oblasti okna)
-  m.setAttribute("content", (kickN > 1 ? orig.replace("viewport-fit=cover", "viewport-fit=auto") : orig) + ", minimum-scale=1.0001")
-  setTimeout(() => { m.setAttribute("content", orig); setTimeout(() => { window.dispatchEvent(new Event("resize")); kickViewport() }, 250) }, 80)
+  // Ověřeno na iPhonu 2. 12. 2026: samotné měřítko okno neopraví, spolu s krátkým přepnutím viewport-fit (WebKit znovu spočítá bezpečné oblasti) ano, obvykle hned na první pokus
+  m.setAttribute("content", orig.replace("viewport-fit=cover", "viewport-fit=auto") + ", minimum-scale=1.0001")
+  setTimeout(() => { m.setAttribute("content", orig); setTimeout(() => { kicking = false; window.dispatchEvent(new Event("resize")); kickViewport() }, 250) }, 80)
 }
 // Rozměr viditelné plochy do CSS (--app-h, --app-t): na iPhonu je rozložení v aplikaci na ploše občas vyšší než viditelná plocha
 if (window.visualViewport) {
@@ -1851,7 +1846,7 @@ addEventListener("focusout", () => setTimeout(resetScroll, 150))
 addEventListener("focusout", () => setTimeout(() => { kickN = 0; kickViewport() }, 400))
 addEventListener("pageshow", () => setTimeout(() => { kickN = 0; kickViewport() }, 300))
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => { kickN = 0; kickViewport() }, 300) })
-setTimeout(kickViewport, 800)
+kickViewport(); setTimeout(kickViewport, 800)
 window.visualViewport?.addEventListener("resize", () => setTimeout(resetScroll, 50))
 // Instagram po načtení sám pošle výšku obsahu: rám se přizpůsobí a zůstane-li seznam dole, zůstane dole
 addEventListener("message", e => {

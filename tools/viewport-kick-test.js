@@ -52,7 +52,7 @@ const seed = {
   t("zkrácené okno: rozpoznáno (vp-short)", s.short, JSON.stringify({ ih: s.ih }))
   t("zkrácené okno: provedeny čtyři pokusy o přepočet a ne víc", s.kick === 4, "kick " + s.kick)
   t("zkrácené okno: meta viewport je po pokusech původní", s.meta === ORIG, s.meta)
-  t("zkrácené okno: 2. až 4. pokus přepnul viewport-fit, 1. ne", s.log.filter(x => /viewport-fit=auto/.test(x)).length === 3 && s.log.filter(x => /minimum-scale/.test(x)).length === 4, JSON.stringify(s.log.length))
+  t("zkrácené okno: každý pokus přepne viewport-fit a změní měřítko, mezi pokusy je původní hodnota", s.log.length >= 8 && s.log.every((x, i) => i % 2 ? x === ORIG : /viewport-fit=auto/.test(x) && /minimum-scale/.test(x)), "záznamů " + s.log.length)
   // 2) psaní: při zaměřeném poli se nic nemění
   await p.click("#panel-rooms .room:not(.feed-row) >> nth=0"); await p.waitForSelector("#msg-input"); await p.waitForTimeout(400)
   const geo = await p.evaluate(() => { const a = getComputedStyle(document.querySelector(".app")), c = document.querySelector("#composer").getBoundingClientRect(); return { pos: a.position, gap: Math.round(innerHeight - c.bottom) } })
