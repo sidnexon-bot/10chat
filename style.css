@@ -1290,3 +1290,18 @@ button.fb:hover { background: var(--hover); }
 .embed-src:hover { text-decoration: underline; }
 .msg.media-only .embed-wrap { margin-top: 0; }
 .msg.mine .bubble .embed-src { color: inherit; opacity: .8; }
+.msg.media-only .embed-src { color: var(--muted); opacity: 1; }   /* bez bubliny leží popisek na pozadí stránky */
+
+/* Telefon: pole pro psaní je vždy dvouřádkové (nahoře text, pod ním tlačítka a vpravo Odeslat); vedle sebe jen na větších displejích */
+@media (max-width: 480px) {
+  .composer .comp .fc-write, .feed-comp .comp .fc-write, .fcomp .comp .fc-write { flex-basis: 100%; }
+  .composer .comp .fc-tools, .feed-comp .comp .fc-tools, .fcomp .comp .fc-tools { margin-left: -8px; }
+  .composer .comp .send, .feed-comp .comp .send, .fcomp .comp .send { margin-left: auto; }
+}
+
+/* iPhone: chat se řídí viditelnou plochou (visualViewport), ne rozměrem rozložení, který je v aplikaci na ploše vyšší a pod polem pro zprávu by zůstalo prázdno */
+@media (max-width: 768px) {
+  html[data-platform="apple"] .app[data-view="room"] { bottom: auto; top: var(--app-t, 0px); height: var(--app-h, 100%); }
+}
+.composer .comp textarea, .feed-comp .comp textarea, .fcomp .comp textarea { min-height: 38px; }
+

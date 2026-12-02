@@ -500,7 +500,7 @@ export function createFeed(h) {
     const ed = pollEditor(box, c.poll)
     if (focus) ed.focus()
   }
-  const fit = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px" }
+  const fit = ta => { ta.style.height = "auto"; const h = ta.scrollHeight; ta.style.height = h ? Math.min(h, 220) + "px" : "" }
   // pole je na jeden řádek, dokud se text vejde; delší text nebo nový řádek přesune tlačítka pod něj (a drží se tak, dokud pole není prázdné)
   const autosize = ta => {
     fit(ta)

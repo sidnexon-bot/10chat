@@ -92,10 +92,13 @@ const uploads = new Map()
         && g("https://youtube.com/shorts/dQw4w9WgXcQ") === "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
         && g("https://www.tiktok.com/@kdosi/video/7106594312292453675") === "https://www.tiktok.com/embed/v2/7106594312292453675"
         && g("https://vimeo.com/76979871") === "https://player.vimeo.com/video/76979871"
+        && g("https://www.kkinstagram.com/reel/DgIf7H2RRtE/?jplx=MWU0bW") === "https://www.instagram.com/reel/DgIf7H2RRtE/embed/"
+        && g("https://d.ddinstagram.com/p/DgIf7H2RRtE/") === "https://www.instagram.com/p/DgIf7H2RRtE/embed/"
+        && embedsOf("https://www.kkinstagram.com/reel/DgIf7H2RRtE/")[0].url === "https://www.instagram.com/reel/DgIf7H2RRtE/"
     }))
     t("podvržené a nepodporované odkazy přehrávač nevytvoří", await page.evaluate(async () => {
       const { embedsOf } = await import("/util.js")
-      return ["https://evil.com/?u=https://www.instagram.com/reel/CuE2WNQs6vH/", "https://instagram.com.evil.com/reel/CuE2WNQs6vH/", "http://www.instagram.com/reel/CuE2WNQs6vH/", "https://youtu.be/dQw4w9WgXcQxx", "https://www.instagram.com/uzivatel/", "https://example.com/video.mp4", "javascript:alert(1)"].every(u => !embedsOf(u).length)
+      return ["https://evil.com/?u=https://www.instagram.com/reel/CuE2WNQs6vH/", "https://instagram.com.evil.com/reel/CuE2WNQs6vH/", "https://kkinstagram.com.evil.com/reel/CuE2WNQs6vH/", "https://evilkkinstagram.com/reel/CuE2WNQs6vH/", "http://www.instagram.com/reel/CuE2WNQs6vH/", "https://youtu.be/dQw4w9WgXcQxx", "https://www.instagram.com/uzivatel/", "https://example.com/video.mp4", "javascript:alert(1)"].every(u => !embedsOf(u).length)
         && embedsOf("https://youtu.be/dQw4w9WgXcQ https://youtu.be/aaaaaaaaaaa https://youtu.be/bbbbbbbbbbb").length === 2
     }))
     t("foťák na počítači otevře okno s náhledem z kamery", !!(await page.$(".cam video")) && !!(await page.$("#cam-shot")))
@@ -194,6 +197,7 @@ const uploads = new Map()
     if (chooser) await chooser.setFiles([]).catch(() => {})
     await page.tap("[data-act=photo]").catch(() => {}); await page.waitForTimeout(150)
     t("tlačítko fotky po foťáku už capture nemá (otevře galerii)", await page.evaluate(() => { const f = document.querySelector("#file-in"); return !f.hasAttribute("capture") && f.accept === "image/*" }))
+    t("pole pro zprávu na telefonu je dvouřádkové (text nahoře celou šířkou, pod ním tlačítka a vpravo Odeslat) a má správnou výšku", await page.evaluate(() => { const c = document.querySelector(".composer .comp"), ta = c.querySelector("#msg-input"), r = x => c.querySelector(x).getBoundingClientRect(); return ta.clientHeight >= 36 && r("#msg-input").bottom <= r(".fc-tools").top + 2 && r(".send").left >= r(".fc-tools").right - 1 && r("#msg-input").width > c.getBoundingClientRect().width * 0.8 }))
     t("žádné chyby v konzoli (telefon)", !errors.length, errors.slice(0, 3).join(" | "))
   }
   await browser.close(); srv.kill()

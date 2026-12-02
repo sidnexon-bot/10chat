@@ -155,14 +155,15 @@ export function imageUrls(text) {
 
 // Vložená videa a příspěvky (Instagram, YouTube, TikTok, Vimeo): adresa rámu se vždy skládá z ID, které odkaz obsahuje, nikdy se nepřebírá z textu.
 const EMBEDS = [
-  { cls: "ig", label: "Otevřít na Instagramu", re: /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]{5,20})(?![\w-])/, src: m => `https://www.instagram.com/${m[1] === "reels" ? "reel" : m[1]}/${m[2]}/embed/` },
+  // kromě instagram.com i zrcadla, přes která se odkazy často sdílejí (kkinstagram, ddinstagram, vxinstagram, instagramez); ID je v nich stejné, rám se vždy skládá z instagram.com
+  { cls: "ig", label: "Otevřít na Instagramu", re: /^https:\/\/(?:[a-z]{1,2}\.)?(?:www\.)?(?:instagram|kkinstagram|ddinstagram|vxinstagram|instagramez)\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]{5,20})(?![\w-])/, src: m => `https://www.instagram.com/${m[1] === "reels" ? "reel" : m[1]}/${m[2]}/embed/`, url: m => `https://www.instagram.com/${m[1] === "reels" ? "reel" : m[1]}/${m[2]}/` },
   { cls: "yt", label: "Otevřít na YouTube", re: /^https:\/\/(?:www\.|m\.|music\.)?youtube\.com\/watch\?(?:[^\s#]*&)?v=([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
   { cls: "yt", label: "Otevřít na YouTube", re: /^https:\/\/youtu\.be\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
   { cls: "yt short", label: "Otevřít na YouTube", re: /^https:\/\/(?:www\.|m\.)?youtube\.com\/shorts\/([\w-]{11})(?![\w-])/, src: m => `https://www.youtube-nocookie.com/embed/${m[1]}` },
   { cls: "tt", label: "Otevřít na TikToku", re: /^https:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/video\/(\d{8,25})(?!\d)/, src: m => `https://www.tiktok.com/embed/v2/${m[1]}` },
   { cls: "vm", label: "Otevřít na Vimeu", re: /^https:\/\/(?:www\.)?vimeo\.com\/(\d{6,12})(?!\d)/, src: m => `https://player.vimeo.com/video/${m[1]}` }
 ]
-const embedOf = u => { for (const e of EMBEDS) { const m = e.re.exec(u); if (m) return { cls: e.cls, label: e.label, src: e.src(m), url: u } } return null }
+const embedOf = u => { for (const e of EMBEDS) { const m = e.re.exec(u); if (m) return { cls: e.cls, label: e.label, src: e.src(m), url: e.url ? e.url(m) : u } } return null }
 export function embedsOf(text) {
   const out = [], seen = new Set()
   for (const u of String(text || "").match(/https:\/\/[^\s<>"']+/g) || []) {

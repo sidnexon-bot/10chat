@@ -886,7 +886,7 @@ function renderComposer(force) {
 }
 function saveDraft() { const ta = $("#msg-input"); if (ta && S.rid && !S.editing) { S.draft[S.rid] = ta.value } }
 function autosize(ta) {
-  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 180) + "px" }
+  const fit = () => { ta.style.height = "auto"; const h = ta.scrollHeight; ta.style.height = h ? Math.min(h, 180) + "px" : "" }   // bez rozložení (skryté) je scrollHeight 0: výšku nenastavovat
   fit()
   // pole pro zprávu: tlačítka vedle textu, dokud se text vejde na řádek (a zástupnému textu zbývá místo); jinak pod něj, a to platí, dokud pole není prázdné
   const box = ta.closest(".composer .comp"); if (!box) return
@@ -1777,6 +1777,15 @@ $("#list").addEventListener("scroll", () => { pinned = atBottom(); if (pinned) {
 $("#list").addEventListener("load", e => { if (pinned && e.target.tagName === "IMG") { const l = $("#list"); l.scrollTop = l.scrollHeight } }, true)
 addEventListener("focus", markRead)
 addEventListener("hashchange", () => { closePop() })
+// Rozměr viditelné plochy do CSS (--app-h, --app-t): na iPhonu je rozložení v aplikaci na ploše občas vyšší než viditelná plocha
+if (window.visualViewport) {
+  const vv = visualViewport, syncVv = () => { const st = document.documentElement.style; st.setProperty("--app-h", Math.round(vv.height) + "px"); st.setProperty("--app-t", Math.round(vv.offsetTop) + "px") }
+  syncVv(); vv.addEventListener("resize", syncVv); vv.addEventListener("scroll", syncVv)
+}
+// iOS: po zavření klávesnice někdy zůstane stránka posunutá a pod polem pro zprávu je prázdné místo; po odchodu z pole se vrátí na začátek
+const resetScroll = () => { const a = document.activeElement; if (a && a.matches?.("textarea, input")) return; if (scrollY || (window.visualViewport && visualViewport.offsetTop)) scrollTo(0, 0) }
+addEventListener("focusout", () => setTimeout(resetScroll, 150))
+window.visualViewport?.addEventListener("resize", () => setTimeout(resetScroll, 50))
 // Instagram po načtení sám pošle výšku obsahu: rám se přizpůsobí a zůstane-li seznam dole, zůstane dole
 addEventListener("message", e => {
   if (e.origin !== "https://www.instagram.com") return

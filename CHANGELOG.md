@@ -2,6 +2,14 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.2 (2. 12. 2026)
+Zrcadla Instagramu, čitelný popisek, pokus o opravu mezery pod polem pro zprávu na iPhonu.
+- **Zrcadlové domény Instagramu** (`kkinstagram.com`, `ddinstagram.com` včetně `d.`/`g.`, `vxinstagram.com`, `instagramez.com`) se rozvinou na video stejně jako `instagram.com`. Rám se vždy skládá z `instagram.com`, odkaz pod videem vede na původní adresu `instagram.com`. Zdvojené domény typu `kkinstagram.com.evil.com` se nepřijmou.
+- **Popisek „Otevřít na Instagramu“** pod samotným videem byl u vlastních zpráv skoro neviditelný (světlý text na světlém pozadí); má barvu šedého textu.
+- **iPhone:** po opuštění pole pro psaní (zavření klávesnice) se stránka vrátí na začátek, protože iOS někdy nechá rozložení posunuté a pod polem zbude prázdné místo. Pokus bez ověření na zařízení.
+- **iPhone, mezera pod polem pro zprávu v chatu:** chat (na Apple telefonu) se nově řídí rozměrem viditelné plochy (`visualViewport`, proměnné `--app-h` a `--app-t`), ne rozměrem rozložení, který je v aplikaci na ploše vyšší. Stejně se už dřív řídila karta komentářů, kde mezera nebyla. Příčina odvozena ze screenshotů, bez ověření na zařízení.
+- **Telefon (do 480 px):** pole pro psaní (zpráva, příspěvek, komentář, odpověď) je vždy dvouřádkové: nahoře text přes celou šířku, pod ním tlačítka a vpravo Odeslat. Vedle sebe zůstává jen na větších displejích. Kurzor se už nekreslí pod polem: výška pole se nenastavuje, dokud nemá rozložení (dřív se mohla zapsat jako 0).
+
 ## 2.14.1 (2. 12. 2026)
 Samotné video bez bubliny a bez záhlaví Instagramu.
 - **Zpráva jen s odkazem na video** (nebo dvěma) se v chatu i na zdi zobrazí jako samotné video se zaoblenými rohy: bez bubliny a bez textu odkazu. Pod ním je malý odkaz „Otevřít na Instagramu“ (YouTube, TikToku, Vimeu) na původní zdroj. Zpráva s vlastním textem si bublinu nechává a video je v ní. Funkce `embedOnly()` v `util.js`.
