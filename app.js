@@ -1189,16 +1189,16 @@ function openMenu(anchor, items, { title = "Akce", head = "" } = {}) {
   pop.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) { closePop(); run(b.dataset.do) } })
 }
 
-function openEmojiPicker(anchor, mid, cb) {
+function openEmojiPicker(anchor, mid, cb, title = "Reakce") {
   const grid = [...QUICK_EMOJI, ...MORE_EMOJI]
   const html = `<div class="emoji-grid">${grid.map(e => `<button class="emo" data-e="${e}" aria-label="${e}">${e}</button>`).join("")}</div>`
   const done = e => { if (e) (cb || (x => toggleReaction(mid, x)))(e) }
   if (!isDesktop()) {
-    const el = openModal({ title: "Reakce", kind: "sheet-menu", body: html })
+    const el = openModal({ title, kind: "sheet-menu", body: html })
     el.addEventListener("click", ev => { const b = ev.target.closest(".emo"); if (b) { closeModal(el); done(b.dataset.e) } })
     return
   }
-  const root = $("#pop-root"); root.innerHTML = `<div class="pop-bg" data-act="close-pop"></div><div class="pop emoji" role="dialog" aria-label="Reakce">${html}</div>`; root.classList.add("on")
+  const root = $("#pop-root"); root.innerHTML = `<div class="pop-bg" data-act="close-pop"></div><div class="pop emoji" role="dialog" aria-label="${title}">${html}</div>`; root.classList.add("on")
   const pop = $(".pop", root), r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight
   pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"
   pop.style.top = (r.bottom + 6 + h > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + "px"

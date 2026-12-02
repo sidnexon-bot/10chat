@@ -2,6 +2,14 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.8.0 (2. 12. 2026)
+Odpovědi na komentáře ve Feedu ve stylu Facebooku.
+- **Linie vlákna:** od avataru komentáře vede svislá čára k odpovědím a každá odpověď (i pole pro novou odpověď) do ní zasahuje zaobleným obloukem. Délku čáry měří `syncLines()` po každém vykreslení (podle rozložení a načtených obrázků).
+- **Skládané pole pro odpověď:** nahoře čip s oslovením a pole pro text, pod nimi řada tlačítek: zmínit člena, emoji, fotka, soubor, GIF; vpravo Odeslat. Pole má zaoblený tvar s akcentním rámečkem při psaní.
+- **Oslovení automaticky:** odpověď oslovuje autora komentáře čipem (jméno v akcentu), který není součástí textu. Zmínka `<@uid>` se na začátek připojí až při odeslání, takže komu odpovídáte, dostane oznámení. Čip leží na začátku prvního řádku a text se zalamuje pod něj (odsazení jen prvního řádku). Čip jde odebrat křížkem nebo klávesou Backspace v prázdném poli; bez něj se zmínka nepřipojí. U odpovědi sobě se čip neukazuje.
+- **Emoji a fotka:** nové tlačítko vloží emoji do textu na pozici kurzoru, tlačítko fotky nabízí jen obrázky. Nová ikona `image` v `util.js`; výběr emoji má volitelný název (`openEmojiPicker(…, title)`).
+- Odpovědi i pole pro odpověď jsou v jednom kontejneru a pod odpovědí zůstává „Skrýt odpovědi“.
+
 ## 2.7.0 (2. 12. 2026)
 Zjednodušený vzhled příspěvků na zdi (Feed), vzor Facebook v tmavém režimu.
 - **Jedna lišta pod příspěvkem** místo řádku s počty a řádku s tlačítky: reakce, komentáře a zobrazení jako SVG ikony s počítadlem (smajlík, bublina, oko). Reakce otevře výběr emoji (jedna reakce na člena, beze změny), komentáře otevřou diskusi, oko ukáže, kdo příspěvek viděl. Počty se ukazují i s nulou.

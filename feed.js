@@ -151,6 +151,8 @@ export function createFeed(h) {
     host.addEventListener("keydown", onKey)
     host.addEventListener("paste", onPaste)
     host.addEventListener("change", onChange)
+    host.addEventListener("load", () => syncLines(), true)
+    addEventListener("resize", () => syncLines())
     host.addEventListener("submit", e => { e.preventDefault(); const k = e.target.dataset.ck; if (k) send(k) })
   }
   function renderList() {
@@ -211,7 +213,7 @@ export function createFeed(h) {
     for (const k of Object.keys(st.comp)) { if (k !== "post") { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(k)}"]`); if (ta) { ta.value = st.comp[k].text || ""; autosize(ta) } renderTray(k) } }
     if (ck) { const ta = el.querySelector(`textarea[data-ck="${CSS.escape(ck)}"]`); if (ta) { ta.focus(); try { ta.setSelectionRange(pos[0], pos[1]) } catch {} } }
     if (st.replying && !ck) el.querySelector(`textarea[data-ck="${CSS.escape(st.replying)}"]`)?.focus()
-    renderSheet(); doJump(); schedulePollTick(); observePosts()
+    renderSheet(); doJump(); schedulePollTick(); observePosts(); syncLines()
   }
 
   // čas jako na Facebooku: právě teď, před X m / h / d, od týdne datum
@@ -393,6 +395,7 @@ export function createFeed(h) {
     else if (st.replying) el.querySelector(`textarea[data-ck="${CSS.escape(st.replying)}"]`)?.focus()
     if (!wasOpen) requestAnimationFrame(() => el.classList.add("in"))
     if (st.sheetFocus) { st.sheetFocus = false; taOf(`c:${p.id}`)?.focus() }
+    syncLines()
   }
   function hideSheet(el) { el.classList.remove("in"); el.hidden = true; el.innerHTML = ""; document.documentElement.classList.remove("has-fsheet") }
   function openThread(pid, focus) { st.sheet = pid; st.sheetFocus = !!focus; renderSheet() }
@@ -419,8 +422,8 @@ export function createFeed(h) {
           ${canW ? `<button class="fa-btn" data-act="f-reply" data-pid="${esc(p.id)}" data-cid="${esc(replyTo)}" data-ru="${esc(c.uid)}" aria-label="Odpovědět" title="Odpovědět">${ic("reply")}</button><button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(c.id)}" aria-label="Další reakce" title="Další reakce">${ic("smile")}</button>` : ""}
           ${rxButton(p.id, c.id, "fc-rx")}</div>
         ${sub.length && !open ? `<button class="fc-more" data-act="f-replies" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="false">${ic("reply")} Zobrazit ${total} ${plural(total, "odpověď", "odpovědi", "odpovědí")}${ic("chevron")}</button>` : ""}
-        ${sub.length && open ? `<div class="fc-replies">${sub.map(r => commentHtml(p, r, all, 1, c.id)).join("")}</div><button class="fc-more less" data-act="f-replies-hide" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="true">Skrýt odpovědi</button>` : ""}
-        ${canW && st.replying === rkey ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Napsat odpověď…")}</div>` : ""}
+        ${(sub.length && open) || (canW && st.replying === rkey) ? `<div class="fc-replies">${sub.length && open ? sub.map(r => commentHtml(p, r, all, 1, c.id)).join("") : ""}${canW && st.replying === rkey ? `<div class="fc-new reply">${h.avatar(S.uid, "sm")}${composerHtml(rkey, "Odpověď…")}</div>` : ""}</div>` : ""}
+        ${sub.length && open ? `<button class="fc-more less" data-act="f-replies-hide" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" aria-expanded="true">Skrýt odpovědi</button>` : ""}
       </div></div>`
   }
 
@@ -428,6 +431,7 @@ export function createFeed(h) {
   const comp = k => st.comp[k] || (st.comp[k] = { text: "", files: [], gif: null, busy: false })
   const isPost = k => k === "post"
   function composerHtml(k, ph) {
+    if (!isPost(k) && k.split(":").length === 3) return replyComposerHtml(k, ph)
     const c = isPost(k) ? "feed-comp" : "fcomp"
     return `<form class="${c}" data-ck="${esc(k)}" autocomplete="off" novalidate>
       <div class="ac hidden" data-ac="${esc(k)}" role="listbox" aria-label="Návrhy"></div>
@@ -440,6 +444,25 @@ export function createFeed(h) {
         <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Co je nového?")}" aria-label="${isPost(k) ? "Nový příspěvek" : "Komentář"}" enterkeyhint="${isPost(k) ? "enter" : "send"}"></textarea>
         <button type="button" class="icon-btn" data-act="f-gif" data-ck="${esc(k)}" aria-label="Vložit GIF" title="GIF">${ic("sticker")}</button>
         <button type="submit" class="icon-btn send" aria-label="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}" title="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}">${ic("send")}</button>
+      </div></form>`
+  }
+  // Odpověď na komentář (jako na Facebooku): nahoře čip s oslovením a pole pro text, pod nimi řada tlačítek pro zmínku, emoji, fotku, soubor a GIF a vpravo odeslání.
+  // Oslovení není součást textu: na začátek se připojí až při odeslání a jde odebrat křížkem (nebo klávesou Backspace v prázdném poli).
+  function replyComposerHtml(k, ph) {
+    const c = comp(k), to = c.rto && c.ru && c.ru !== S.uid ? c.ru : null
+    const tool = (act, icon, label) => `<button type="button" class="icon-btn" data-act="${act}" data-ck="${esc(k)}" aria-label="${label}" title="${label}">${ic(icon)}</button>`
+    return `<form class="fcomp stack" data-ck="${esc(k)}" autocomplete="off" novalidate>
+      <div class="ac hidden" data-ac="${esc(k)}" role="listbox" aria-label="Návrhy"></div>
+      <div class="comp">
+        <div class="fc-write">
+          <span class="fc-to${to ? "" : " hidden"}" data-to="${esc(k)}"><span>${to ? esc(h.nameOf(to)) : ""}</span><button type="button" data-act="f-to-x" data-ck="${esc(k)}" aria-label="Neoslovovat" title="Neoslovovat">${ic("close")}</button></span>
+          <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Napsat odpověď…")}" aria-label="Odpověď" enterkeyhint="send"></textarea>
+        </div>
+        <div class="tray hidden" data-tray="${esc(k)}" aria-live="polite"></div>
+        <div class="fc-tools">
+          ${tool("f-at", "at", "Zmínit člena")}${tool("f-emoji", "smile", "Vložit emoji")}${tool("f-photo", "image", "Přiložit fotku")}${tool("f-attach", "clip", "Přiložit soubor")}${tool("f-gif", "sticker", "Vložit GIF")}
+          <button type="submit" class="icon-btn send" aria-label="Odeslat" title="Odeslat">${ic("send")}</button>
+        </div>
       </div></form>`
   }
   // Editor ankety (stejný pro nový příspěvek i pozdější úpravu): název nahoře, typ, možnosti dole, uzávěrka.
@@ -524,8 +547,25 @@ export function createFeed(h) {
     const pos = ac.range[0] + it.label.length + 1
     ta.setSelectionRange(pos, pos); ta.focus(); closeAc(); autosize(ta)
   }
+  // čip s oslovením v odpovědi: ukáže nebo schová podle stavu pole
+  function syncTo(k) {
+    const el = $(`[data-to="${CSS.escape(k)}"]`); if (!el) return
+    const c = comp(k), on = !!(c.rto && c.ru && c.ru !== S.uid)
+    el.classList.toggle("hidden", !on); const n = el.firstElementChild; if (n) n.textContent = on ? h.nameOf(c.ru) : ""
+    syncLines()
+  }
+  // linie vlákna: svislá čára od avataru komentáře k první odpovědi (vzdálenost zná až rozložení, proto se měří)
+  function syncLines() {
+    for (const w of document.querySelectorAll(".fc-write")) { const to = w.querySelector(".fc-to"); w.style.setProperty("--to-w", to && !to.classList.contains("hidden") ? to.offsetWidth + 6 + "px" : "0px") }
+    for (const rep of document.querySelectorAll(".fc.d0 > .fc-main > .fc-replies")) {
+      const av = rep.parentElement.parentElement.querySelector(":scope > .fc-av"); if (!av) continue
+      const up = Math.max(0, Math.round(rep.getBoundingClientRect().top - av.getBoundingClientRect().bottom) - 2)
+      rep.style.setProperty("--up", up + "px")
+    }
+  }
   function onKey(e) {
     const ta = e.target; if (!ta.matches?.("textarea[data-ck]")) return
+    if (e.key === "Backspace" && !ta.value && !ta.selectionStart && st.comp[ta.dataset.ck]?.rto) { e.preventDefault(); st.comp[ta.dataset.ck].rto = false; return syncTo(ta.dataset.ck) }
     if (ac.items.length && ac.k === ta.dataset.ck) {
       if (e.key === "ArrowDown") { e.preventDefault(); ac.idx = (ac.idx + 1) % ac.items.length; return renderAc() }
       if (e.key === "ArrowUp") { e.preventDefault(); ac.idx = (ac.idx - 1 + ac.items.length) % ac.items.length; return renderAc() }
@@ -576,9 +616,9 @@ export function createFeed(h) {
       <button type="button" class="icon-btn sm" data-act="f-tray-del" data-ck="${esc(k)}" data-k="${esc(i.key)}" aria-label="Odebrat ${esc(i.name)}">${ic("close")}</button></div>`).join("") +
       (c.gif ? `<div class="tray-item ok"><img src="${esc(c.gif.p || c.gif.u)}" alt="GIF" referrerpolicy="no-referrer"><span class="tray-name"><b>GIF</b><small>${esc(c.gif.t || "Giphy")}</small></span><button type="button" class="icon-btn sm" data-act="f-tray-del" data-ck="${esc(k)}" data-k="gif" aria-label="Odebrat GIF">${ic("close")}</button></div>` : "")
   }
-  function pickFiles(k) {
+  function pickFiles(k, accept = "") {
     let fin = $("#feed-file"); if (!fin) { fin = document.createElement("input"); fin.type = "file"; fin.id = "feed-file"; fin.hidden = true; fin.setAttribute("data-feed-file", ""); $("#feed").appendChild(fin) }
-    fin.multiple = isPost(k); fin.dataset.ck = k; fin.click()
+    fin.multiple = isPost(k); fin.accept = accept; fin.dataset.ck = k; fin.click()
   }
 
   // GIF z Giphy (vyhledávání přes funkci chatGifs)
@@ -618,7 +658,8 @@ export function createFeed(h) {
     if (c.files.some(i => i.status === "up")) return h.toast("Počkejte, soubory se ještě nahrávají.")
     const att = c.files.filter(i => i.status === "ok").map(i => i.file)
     if (c.files.some(i => i.status === "err") && !att.length && !c.text.trim() && !c.gif) return h.toast("Nahrání se nezdařilo. Odstraňte soubor a zkuste to znovu.")
-    const text = tokenize(c.text).trim()
+    const body = tokenize(c.text).trim(), toUid = !isPost(k) && c.rto && c.ru && c.ru !== S.uid ? c.ru : null
+    const text = toUid && body ? `<@${toUid}> ${body}` : body
     let pollItem = null
     if (isPost(k) && c.poll) { const r = buildPoll(c.poll); if (r.error) return h.toast(r.error); pollItem = r.poll }
     if (!text && !att.length && !c.gif && !pollItem) return
@@ -639,7 +680,7 @@ export function createFeed(h) {
       upd[`feed/meta/${aid}/posts`] = F.increment(1)
     } else {
       pid = pidK; cid = F.push(R(`feed/comments/${aid}/${pid}`)).key
-      if (parent) { item.parent = parent; const ru = st.replying === k ? comp(k).ru : null; if (ru) item.ru = ru }
+      if (parent) { item.parent = parent; const ru = st.replying === k && comp(k).rto ? comp(k).ru : null; if (ru) item.ru = ru }
       upd[`feed/comments/${aid}/${pid}/${cid}`] = item
     }
     const summary = clip(h.snippet(text || label, 90), 90)
@@ -762,8 +803,7 @@ export function createFeed(h) {
     "f-reply": el => {
       const { pid, cid, ru } = el.dataset, k = `c:${pid}:${cid}`
       st.replying = k; openChain(pid, cid); st.openCm.add(pid)
-      const c = comp(k); c.ru = ru
-      if (!c.text && ru !== S.uid) { const l = "@" + h.nameOf(ru); st.labels.set(l, `<@${ru}>`); c.text = l + " " }
+      const c = comp(k); c.ru = ru; c.rto = true
       renderPosts()
     },
     "f-poll": () => { const c = comp("post"); c.poll = c.poll ? null : newPoll(); renderPollBox(!!c.poll) },
@@ -778,6 +818,12 @@ export function createFeed(h) {
     },
     "f-at": el => { const ta = taOf(el.dataset.ck); if (!ta) return; ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@"; comp(el.dataset.ck).text = ta.value; ta.focus(); ta.dispatchEvent(new Event("input", { bubbles: true })) },
     "f-attach": el => pickFiles(el.dataset.ck),
+    "f-photo": el => pickFiles(el.dataset.ck, "image/*"),
+    "f-emoji": el => {
+      const k = el.dataset.ck
+      h.openEmojiPicker(el, null, e => { const ta = taOf(k); if (!ta) return; const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + e + ta.value.slice(b); comp(k).text = ta.value; ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); autosize(ta) }, "Emoji")
+    },
+    "f-to-x": el => { const k = el.dataset.ck; comp(k).rto = false; syncTo(k); taOf(k)?.focus() },
     "f-gif": el => gifDialog(el.dataset.ck),
     "f-ac": el => pickAc(+el.dataset.i),
     "f-tray-del": el => {

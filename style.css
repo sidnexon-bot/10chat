@@ -689,9 +689,7 @@ html.dark .toast { background: #f2f2f7; color: #111; }
 .fc-more { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; color: var(--muted); font-size: 13px; font-weight: 600; border-radius: var(--r-ctl); }
 .fc-more:hover { background: var(--hover); }
 .fc-more .ic { width: 14px; height: 14px; }
-.fc-replies { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 0 -22px; padding-left: 20px; border-left: 2px solid var(--line); }   /* větev vlákna: čára pod avatarem nadřazeného komentáře */
 .fc.d1 .av.sm, .fc.d2 .av.sm { width: 24px; height: 24px; font-size: 10px; }
-.fc.d1 > .fc-main > .fc-replies { margin-left: -20px; padding-left: 18px; }
 .fc-more .ic:last-child:not(:first-child) { transform: rotate(90deg); }   /* rozbalovací šipka dolů */
 .fc-more.less { font-weight: 500; font-size: 12px; padding-top: 2px; }
 .fc-new { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; }
@@ -827,9 +825,6 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fc-bubble .msg-name { display: inline; margin-right: 6px; font-size: 14px; }
 .fc-bubble .msg-text { display: inline; font-size: 14px; line-height: 20px; }
 .fc-meta { padding: 1px 0; gap: 2px 14px; }
-.fc-replies { border-left: 0; margin-left: 0; padding-left: 0; margin-top: 8px; }
-.fc-replies::before { content: none; }
-.fc.d1 > .fc-main > .fc-replies { margin-left: 0; padding-left: 0; }
 .feed-comp { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
 .feed-comp .comp { background: none; box-shadow: none; padding: 0; }
 .feed-comp .comp:focus-within, .fcomp .comp:focus-within { box-shadow: none; }
@@ -900,9 +895,6 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fc-head .msg-name { color: var(--text); font-weight: 700; }
 
 /* Odpovědi výrazněji odsazené pod nadřazeným komentářem */
-.fc-replies, .fc.d1 > .fc-main > .fc-replies { margin-left: 0; padding-left: 32px; }
-/* telefon: avatar odpovědi leží pod jménem autora nadřazeného komentáře (bez dalšího odsazení) */
-@media (max-width: 480px) { .fc-replies, .fc.d1 > .fc-main > .fc-replies { padding-left: 0; } }
 
 /* ── Telefon: příspěvek jako na Facebooku (počty, tlačítka), komentáře ve spodní kartě ── */
 .fsheet[hidden] { display: none; }
@@ -1240,3 +1232,25 @@ button.fb:hover { background: var(--hover); }
 .fp-rx i { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; background: var(--fill); box-shadow: 0 0 0 2px var(--card); font-style: normal; font-size: 13px; line-height: 1; }
 .fp-rx i:first-child { margin-left: 0; }
 @media (max-width: 480px) { .fb { padding: 0 8px; gap: 5px; } }
+
+/* ── Odpovědi (vzor Facebook): linie od avataru komentáře k odpovědím, skládané pole s lištou příloh ── */
+.fc-replies { position: relative; display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; padding: 0; --fc-line: color-mix(in srgb, var(--muted) 45%, transparent); }
+.fc-replies::before { content: ""; position: absolute; left: -23px; top: calc(-1 * var(--up, 0px)); height: var(--up, 0px); border-left: 2px solid var(--fc-line); }
+.fc.d1, .fc-new.reply { position: relative; }
+.fc.d1::before, .fc-new.reply::before { content: ""; position: absolute; left: -23px; top: -8px; width: 21px; height: 20px; border-left: 2px solid var(--fc-line); border-bottom: 2px solid var(--fc-line); border-bottom-left-radius: 12px; }
+.fc.d1:not(:last-child)::after { content: ""; position: absolute; left: -23px; top: 0; bottom: -8px; border-left: 2px solid var(--fc-line); }
+.fc-new.reply .av, .fc-new.reply .av.sm { width: 24px; height: 24px; font-size: 10px; margin-top: 0; }
+.fc-new.reply { margin-top: 0; }
+.fcomp.stack .comp { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 6px 8px 2px 12px; border-radius: 18px; background: var(--fill); box-shadow: none; }
+.fcomp.stack .comp:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.fc-write { position: relative; min-width: 0; }   /* čip leží na začátku prvního řádku, text se odsadí jen na prvním řádku (text-indent), další řádky začínají pod ním */
+.fcomp.stack .comp textarea { display: block; width: 100%; min-width: 0; padding: 6px 0; text-indent: var(--to-w, 0px); }
+.fc-to { position: absolute; left: 0; top: 5px; z-index: 1; display: inline-flex; align-items: center; gap: 2px; max-width: calc(100% - 56px); padding: 1px 3px 1px 8px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 15px; line-height: 22px; font-weight: 600; }
+.fc-to > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-to button { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: inherit; opacity: .7; }
+.fc-to button:hover { opacity: 1; background: var(--hover); }
+.fc-to .ic { width: 12px; height: 12px; }
+.fcomp.stack .tray { margin: 4px 0 0; }
+.fc-tools { display: flex; align-items: center; gap: 2px; margin: 0 0 0 -8px; }
+.fc-tools .send { margin-left: auto; }
+
