@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.6.2 (2. 12. 2026)
+Dotykové plochy a nastavení na počítači (z auditu).
+- **Větší plocha pro klepnutí** u malých prvků: reakce pod zprávou, jméno autora, odkaz na kanál v záhlaví vlákna a fajfky. Vzhled se nemění, klepnout jde i těsně kolem (nejméně 30 px na výšku). Lišta minimalizovaného hovoru je vysoká 36 px místo 20.
+- **Počítač:** nastavení už není dvakrát. Ikona nahoře vedle hledání zmizela, zůstává tlačítko s profilem dole v postranním panelu.
+
 ## 2.6.1 (2. 12. 2026)
 Opravy po auditu aplikace (hovory, ikony).
 - **Minimalizovaný hovor:** zelená tečka v černém pruhu byla roztažená do elipsy, je zase kulatá.

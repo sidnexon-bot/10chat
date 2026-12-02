@@ -1238,3 +1238,8 @@ html[data-platform="android"] .pop.profile { background: var(--card); -webkit-ba
 .pm-ic .ic { width: 20px; height: 20px; }
 .pm-item.danger { color: var(--danger); }
 .pm-item.danger .pm-ic { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+
+/* Dotyková plocha malých prvků: vzhled zůstává, klepnout jde v okolí (alespoň 32 px na výšku). */
+.msg-name.plain, .crumb, .ticks, .reacts .react { position: relative; }
+.msg-name.plain::after, .crumb::after, .ticks::after, .reacts .react::after { content: ""; position: absolute; inset: -8px -4px; }
+.call-mini-open { min-height: 36px; }

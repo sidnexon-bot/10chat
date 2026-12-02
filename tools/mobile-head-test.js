@@ -78,7 +78,7 @@ const seed = {
   t("tmavý režim: profil a nadpis mají čitelné barvy", await dk.page.evaluate(() => { const c = e => getComputedStyle(document.querySelector(e)).color, bg = getComputedStyle(document.querySelector(".m-profile")).backgroundColor; return c(".m-title h1") !== bg && /\d/.test(bg) }))
   await dk.ctx.close()
   const dsk = await open("ios", { width: 1100, height: 760 }, false)
-  t("počítač: hlavička telefonu se nezobrazí, zůstává logo a ikony v postranním panelu", await dsk.page.evaluate(() => ![...document.querySelectorAll(".m-head")].some(e => e.offsetParent !== null) && !!document.querySelector(".side-head .logo").offsetParent && !!document.querySelector(".side-head [data-act=settings]").offsetParent))
+  t("počítač: hlavička telefonu se nezobrazí, zůstává logo, hledání a dole profil s nastavením", await dsk.page.evaluate(() => ![...document.querySelectorAll(".m-head")].some(e => e.offsetParent !== null) && !!document.querySelector(".side-head .logo").offsetParent && !!document.querySelector(".side-head [data-act=quick]").offsetParent && !!document.querySelector(".side-me[data-act=settings]").offsetParent))
   t("počítač: Nastavení je dál v postranním panelu (tlačítko se jménem) a nic nepřibylo", await dsk.page.evaluate(() => !!document.querySelector("#side-me").offsetParent))
   await dsk.page.screenshot({ path: `${OUT}/desktop.png` })
   await dsk.ctx.close()
