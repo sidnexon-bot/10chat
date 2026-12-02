@@ -232,6 +232,7 @@ export function createFeed(h) {
   // reakce: st.reactions[příspěvek][cíl][emoji][uid]
   const reactOf = (pid, tid) => st.reactions[pid]?.[tid] || {}
   const reactTotals = (pid, tid) => Object.entries(reactOf(pid, tid)).map(([e, u]) => [e, Object.keys(u || {})]).filter(([, u]) => u.length).sort((a, b) => b[1].length - a[1].length)
+  const iReacted = (pid, tid) => Object.values(reactOf(pid, tid)).some(u => u?.[S.uid])
   const iLike = (pid, tid) => !!reactOf(pid, tid)[LIKE]?.[S.uid]
   function reactChips(pid, tid, small, except) {
     const t = reactTotals(pid, tid).filter(([e]) => e !== except); if (!t.length) return ""
@@ -251,20 +252,16 @@ export function createFeed(h) {
     const t = reactTotals(pid, tid), users = rxUsers(pid, tid).size; if (!users) return ""
     return `<button class="${cls}" data-act="f-reactors" data-pid="${esc(pid)}" data-tid="${esc(tid)}" aria-label="Kdo reagoval: ${users}"><span class="fp-emo">${t.slice(0, 3).map(([e]) => esc(e)).join("")}</span><b>${users}${word ? " " + plural(users, "reakce", "reakce", "reakcí") : ""}</b></button>`
   }
-  // řádek s počty se ukazuje vždy, i s nulami: vlevo reakce, vpravo komentáře a zobrazení
-  function statsRow(p, n) {
-    const v = viewersOf(p.id).length, rx = rxButton(p.id, p.id, "fp-rx", true)
-    const cmTxt = `${n} ${plural(n, "komentář", "komentáře", "komentářů")}`
-    const cm = phone() || n ? `<button class="fp-count" data-act="${phone() ? "f-thread" : "f-expand"}" data-pid="${esc(p.id)}">${cmTxt}</button>` : `<span class="fp-count">${cmTxt}</span>`
-    const vw = v ? `<button class="fp-count" data-act="f-viewers" data-pid="${esc(p.id)}">${v} zobrazení</button>` : `<span class="fp-count">0 zobrazení</span>`
-    return `<div class="fp-stats">${rx || `<span class="fp-rx zero">0 reakcí</span>`}<span class="fp-meta">${cm}${vw}</span></div>`
-  }
-  // řádek akcí pod příspěvkem na počítači: ikony Reagovat a Komentovat
-  function actionRow(p) {
-    const can = h.canWrite()
-    return `<div class="fp-actions">
-      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Reagovat" title="Reagovat">${ic("smile")}</button>` : ""}
-      <button class="fa-btn" data-act="f-comment" data-pid="${esc(p.id)}" aria-label="Komentovat" title="Komentovat">${ic("comment")}</button></div>`
+  // lišta pod příspěvkem: reakce, komentáře a zobrazení (ikona a počet), vpravo emoji, které členové zvolili (klepnutí ukáže kdo)
+  function postBar(p, n) {
+    const can = h.canWrite(), users = rxUsers(p.id, p.id).size, mine = iReacted(p.id, p.id), v = viewersOf(p.id).length, t = reactTotals(p.id, p.id)
+    const btn = (act, icon, count, label, extra = "", on = false) => `<button class="fb${on ? " on" : ""}" data-act="${act}" data-pid="${esc(p.id)}"${extra} aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}<b>${count}</b></button>`
+    const stat = (icon, count, label) => `<span class="fb static" aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}<b>${count}</b></span>`
+    const rx = can ? btn("f-react-pick", "smile", users, "Reagovat", ` data-tid="${esc(p.id)}"`, mine) : stat("smile", users, "Reakce")
+    const cm = phone() ? btn("f-thread", "comment", n, "Komentáře", can ? ' data-focus="1"' : "") : can ? btn("f-comment", "comment", n, "Komentovat") : n ? btn("f-expand", "comment", n, "Komentáře") : stat("comment", 0, "Komentáře")
+    const vw = v ? btn("f-viewers", "eye", v, "Kdo příspěvek viděl") : stat("eye", 0, "Zobrazení")
+    const emo = users ? `<button class="fp-rx" data-act="f-reactors" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Kdo reagoval: ${users}">${t.slice(0, 3).map(([e]) => `<i>${esc(e)}</i>`).join("")}</button>` : ""
+    return `<div class="fp-bar"><div class="fp-btns">${rx}${cm}${vw}</div>${emo}</div>`
   }
 
   // ── Anketa ──────────────────────────────────────────────────────
@@ -323,22 +320,13 @@ export function createFeed(h) {
         <button class="icon-btn sm" data-act="f-menu" data-pid="${esc(p.id)}" aria-label="Další akce" title="Další akce">${ic("more")}</button></header>
       <div class="fp-body">${textOf(p)}${mediaOf(p)}${imgs}</div>
       ${pollHtml(p)}
-      ${statsRow(p, n)}
-      ${phone() ? phoneRows(p) : actionRow(p)}
+      ${postBar(p, n)}
       ${phone() ? "" : `<div class="fp-comments">
         ${hidden > 0 ? `<button class="fc-more" data-act="f-expand" data-pid="${esc(p.id)}">Zobrazit starší komentáře (${hidden})</button>` : ""}
         ${shown.map(c => commentHtml(p, c, cms)).join("")}
         ${h.canWrite() ? `<div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Komentář…")}</div>` : ""}
       </div>`}</article>`
   }
-  // telefon: tlačítka pod řádkem s počty
-  function phoneRows(p) {
-    const can = h.canWrite()
-    return `<div class="fp-actions m">
-      ${can ? `<button class="fa-btn" data-act="f-react-pick" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Reagovat" title="Reagovat">${ic("smile")}<span>Reagovat</span></button>` : ""}
-      <button class="fa-btn" data-act="f-thread" data-pid="${esc(p.id)}" data-focus="1">${ic("comment")}<span>Komentovat</span></button></div>`
-  }
-
   // seznamy uživatelů: kdo reagoval (s emoji vpravo) a kdo příspěvek viděl
   const userRow = (uid, right) => `<li class="ul-row">${h.avatar(uid)}<span class="ul-name">${esc(h.nameOf(uid))}</span>${right ? `<span class="ul-emo">${right}</span>` : ""}</li>`
   function openReactors(pid, tid) {

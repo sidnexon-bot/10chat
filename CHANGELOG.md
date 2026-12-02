@@ -2,6 +2,14 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.7.0 (2. 12. 2026)
+Zjednodušený vzhled příspěvků na zdi (Feed), vzor Facebook v tmavém režimu.
+- **Jedna lišta pod příspěvkem** místo řádku s počty a řádku s tlačítky: reakce, komentáře a zobrazení jako SVG ikony s počítadlem (smajlík, bublina, oko). Reakce otevře výběr emoji (jedna reakce na člena, beze změny), komentáře otevřou diskusi, oko ukáže, kdo příspěvek viděl. Počty se ukazují i s nulou.
+- **Vpravo na liště** se překrývají emoji, které členové zvolili (nejčastější tři); klepnutím se ukáže, kdo jak reagoval.
+- **Tlačítko Sdílet** ve Feedu nikdy nebylo; místo něj je oko se zobrazeními.
+- **Výraznější oddělení příspěvků:** každý příspěvek (i pole pro nový příspěvek) je samostatná zaoblená karta s mezerou 12 px, nad lištou tenká čára.
+- Nová ikona `eye` v `util.js`. Obsahuje i 2.6.2 (větší dotyková plocha, nastavení na počítači jen jednou).
+
 ## 2.6.2 (2. 12. 2026)
 Dotykové plochy a nastavení na počítači (z auditu).
 - **Větší plocha pro klepnutí** u malých prvků: reakce pod zprávou, jméno autora, odkaz na kanál v záhlaví vlákna a fajfky. Vzhled se nemění, klepnout jde i těsně kolem (nejméně 30 px na výšku). Lišta minimalizovaného hovoru je vysoká 36 px místo 20.

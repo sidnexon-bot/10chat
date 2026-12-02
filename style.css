@@ -667,11 +667,6 @@ html.dark .toast { background: #f2f2f7; color: #111; }
 .fp-body { padding: 8px 2px 4px; }
 .fp-body .msg-text { font-size: 16px; line-height: 22px; }
 .fp-body .atts, .fp-body .gif { margin-top: 8px; }
-.fp-stats { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; min-height: 30px; }
-.fp-stats .reacts { margin: 0; }
-.fp-count { margin-left: auto; color: var(--muted); font-size: 13px; padding: 4px; border-radius: var(--r-ctl); }
-.fp-count:hover { background: var(--hover); text-decoration: underline; }
-.fp-actions { display: flex; gap: 4px; padding: 2px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .fa-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border-radius: var(--r-ctl); color: var(--muted); font-size: 14px; font-weight: 600; }
 .fa-btn.icon { flex: none; width: 44px; }
 .fa-btn .ic { width: 18px; height: 18px; }
@@ -823,12 +818,10 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fp-who small, .fp-who time, .fp-who .edited, .fp-who .sep { color: var(--muted); font-size: 13px; white-space: nowrap; flex: none; }
 .fp-body { padding: 8px 0 4px 50px; }
 .fp-body .msg-text { font-size: 15px; line-height: 21px; }
-.fp-actions { gap: 2px; padding: 2px 0 0 40px; border: 0; align-items: center; flex-wrap: wrap; }
 .fa-btn { flex: none; min-width: 40px; min-height: 40px; padding: 0 10px; gap: 6px; color: var(--text); font-size: 13px; font-weight: 500; }
 .fa-btn .ic { width: 20px; height: 20px; stroke-width: 1.6; }
 .fa-btn:disabled { opacity: .6; }
 .fa-btn.on { color: var(--accent); }
-.fp-actions .reacts { margin: 0 0 0 4px; }
 .fp-comments { padding: 4px 0 6px 46px; gap: 10px; }
 .fc-bubble { display: block; padding: 0; border-radius: 0; background: none; font-size: 14px; line-height: 20px; }
 .fc-bubble .msg-name { display: inline; margin-right: 6px; font-size: 14px; }
@@ -846,7 +839,7 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fcomp .comp { background: none; box-shadow: inset 0 -1px 0 var(--line); border-radius: 0; padding: 0 0 0 2px; }
 .fcomp .comp:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
 .feed-comp .comp .icon-btn.on { color: var(--accent); background: var(--accent-soft); }
-@media (max-width: 480px) { .fp-body { padding-left: 0; } .fp-actions { padding-left: 0; } }   /* komentáře zůstávají odsazené: avatar komentáře je pod jménem autora příspěvku */
+@media (max-width: 480px) { .fp-body { padding-left: 0; } }   /* komentáře zůstávají odsazené: avatar komentáře je pod jménem autora příspěvku */
 
 /* Anketa */
 .poll { margin: 8px 0 2px 50px; }
@@ -914,15 +907,9 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 /* ── Telefon: příspěvek jako na Facebooku (počty, tlačítka), komentáře ve spodní kartě ── */
 .fsheet[hidden] { display: none; }
 @media (max-width: 768px) {
-  .fp-stats { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px 8px; min-height: 36px; color: var(--muted); font-size: 14px; }
   .fp-rx { display: inline-flex; align-items: center; gap: 6px; }
   .fp-emo { font-size: 16px; letter-spacing: -2px; }
   .fp-rx b { font-weight: 500; }
-  .fp-count { margin-left: auto; padding: 6px 2px; color: var(--muted); font-size: 14px; border-radius: var(--r-ctl); }
-  .fp-actions.m { display: flex; flex-wrap: nowrap; gap: 0; padding: 0; border-top: 1px solid var(--line); }
-  .fp-actions.m .fa-btn { flex: 1; min-width: 0; min-height: 44px; justify-content: center; gap: 8px; padding: 0 4px; color: var(--muted); font-size: 14px; font-weight: 600; }
-  .fp-actions.m .fa-btn.on { color: var(--accent); }
-  .fp-actions.m .fa-btn .ic { width: 20px; height: 20px; }
   .fpost { padding-bottom: 0; }
   html.has-fsheet, html.has-fsheet body { overflow: hidden; }
   .fsheet { position: fixed; inset: 0; z-index: 60; }
@@ -942,16 +929,12 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 @media (min-width: 769px) { .fsheet { display: none !important; } }
 
 /* Počty pod příspěvkem (reakce, komentáře, zobrazení) a seznamy uživatelů */
-.fp-stats { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 2px 50px; min-height: 32px; color: var(--muted); font-size: 13px; }
 .fp-rx, .fc-rx { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); border-radius: var(--r-ctl); }
 .fp-rx { padding: 4px 2px; font-size: 14px; }
 .fc-rx { min-height: 34px; padding: 0 8px; font-size: 13px; }
-.fp-rx:hover b, .fc-rx:hover b, .fp-count:hover { text-decoration: underline; }
+.fp-rx:hover b, .fc-rx:hover b { text-decoration: underline; }
 .fp-emo { font-size: 15px; letter-spacing: -2px; }
 .fp-rx b, .fc-rx b { font-weight: 500; }
-.fp-meta { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; }
-.fp-count { padding: 4px 2px; color: var(--muted); font-size: inherit; border-radius: var(--r-ctl); }
-@media (max-width: 768px) { .fp-stats { padding-left: 2px; font-size: 14px; } .fp-meta { gap: 14px; } }
 .ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ul-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; }
 .ul-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -959,9 +942,6 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .rx-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 10px; margin: 0 -2px; }
 .rx-tab { flex: none; min-height: 32px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); color: var(--text); font-size: 14px; font-weight: 600; }
 .rx-tab.on { background: var(--accent); color: var(--on-accent); }
-.fp-rx.zero { cursor: default; padding: 4px 2px; }
-.fp-rx.zero:hover { text-decoration: none; }
-@media (max-width: 480px) { .fp-stats { font-size: 13px; gap: 8px; } .fp-rx { font-size: 13px; } .fp-meta { gap: 10px; } }
 
 /* Přístup do kanálů a vláken, správa rolí */
 .fld.acc { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1243,3 +1223,20 @@ html[data-platform="android"] .pop.profile { background: var(--card); -webkit-ba
 .msg-name.plain, .crumb, .ticks, .reacts .react { position: relative; }
 .msg-name.plain::after, .crumb::after, .ticks::after, .reacts .react::after { content: ""; position: absolute; inset: -8px -4px; }
 .call-mini-open { min-height: 36px; }
+
+/* ── Příspěvky na zdi: samostatné karty a jedna lišta pod textem (vzor Facebook, tmavý režim) ── */
+.fpost, .feed-comp { background: var(--card); border-radius: min(var(--r-card), 18px); box-shadow: inset 0 0 0 1px var(--line); border-bottom: 0; padding: 12px 14px 4px; margin-bottom: 12px; }
+.feed-comp { padding-bottom: 12px; }
+.fp-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 2px 0; border-top: 1px solid var(--line); }
+.fp-btns { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.fb { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: var(--r-pill); color: var(--muted); font-size: 14px; }
+.fb .ic { width: 22px; height: 22px; stroke-width: 1.6; }
+.fb b { font-weight: 600; font-variant-numeric: tabular-nums; }
+button.fb:hover { background: var(--hover); }
+.fb.on { color: var(--accent); }
+.fb.on .ic { fill: var(--accent-soft); }
+.fb.static { cursor: default; }
+.fp-bar .fp-rx { padding: 4px 2px 4px 8px; flex: none; }
+.fp-rx i { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; background: var(--fill); box-shadow: 0 0 0 2px var(--card); font-style: normal; font-size: 13px; line-height: 1; }
+.fp-rx i:first-child { margin-left: 0; }
+@media (max-width: 480px) { .fb { padding: 0 8px; gap: 5px; } }
