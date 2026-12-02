@@ -1832,7 +1832,8 @@ function kickViewport() {
   const m = document.querySelector('meta[name="viewport"]'); if (!m) return
   kickN++; window.__kick = kickN
   const orig = m.getAttribute("content")
-  m.setAttribute("content", orig + ", minimum-scale=1.0001")
+  // 1. pokus mění jen měřítko, další navíc krátce přepnou viewport-fit (WebKit tím znovu spočítá bezpečné oblasti okna)
+  m.setAttribute("content", (kickN > 1 ? orig.replace("viewport-fit=cover", "viewport-fit=auto") : orig) + ", minimum-scale=1.0001")
   setTimeout(() => { m.setAttribute("content", orig); setTimeout(() => { window.dispatchEvent(new Event("resize")); kickViewport() }, 250) }, 80)
 }
 // Rozměr viditelné plochy do CSS (--app-h, --app-t): na iPhonu je rozložení v aplikaci na ploše občas vyšší než viditelná plocha

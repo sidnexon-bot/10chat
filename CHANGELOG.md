@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.8 (2. 12. 2026)
+Zkrácené okno na iPhonu po klávesnici: druhý způsob přepočtu a test.
+- Přepočet z 2.14.7 mění jen měřítko. Další pokusy (2. až 4.) navíc krátce přepnou `viewport-fit` (cover, auto, cover), čímž WebKit znovu spočítá i bezpečné oblasti okna. Po každém pokusu se meta viewport vrátí na původní hodnotu.
+- Nový test `tools/viewport-kick-test.js` (WebKit, 12 kontrol): rozpoznání zkráceného okna, nejvýš čtyři pokusy, ticho při psaní, nové pokusy po odchodu z pole, klid ve správném okně a v běžném Safari. Skutečný iOS se odtud vyvolat nedá; ověřuje se logika, výsledek na telefonu ukáže řádek `kick` v diagnostice (Nastavení, Ladění).
+
 ## 2.14.7 (2. 12. 2026)
 Okno chatu na iPhonu se po zavření klávesnice zase zkrátí.
 - Zkouška z 2.14.6 ukázala, že režimy B a C dají chatu plnou výšku okna, ale po otevření a zavření klávesnice se okno zase zkrátí o stavový řádek. Jde o chování iOS (okno se přepočítá špatně), ne o rozložení.
