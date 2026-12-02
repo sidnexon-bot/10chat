@@ -260,7 +260,7 @@ export function createFeed(h) {
     const btn = (act, icon, count, label, extra = "", on = false) => `<button class="fb${on ? " on" : ""}" data-act="${act}" data-pid="${esc(p.id)}"${extra} aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}<b>${count}</b></button>`
     const stat = (icon, count, label) => `<span class="fb static" aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}<b>${count}</b></span>`
     const rx = can ? btn("f-react-pick", "smile", users, "Reagovat", ` data-tid="${esc(p.id)}"`, mine) : stat("smile", users, "Reakce")
-    const cm = phone() ? btn("f-thread", "comment", n, "Komentáře", can ? ' data-focus="1"' : "") : can ? btn("f-comment", "comment", n, "Komentovat") : n ? btn("f-expand", "comment", n, "Komentáře") : stat("comment", 0, "Komentáře")
+    const cm = phone() ? btn("f-thread", "comment", n, "Komentáře") : can ? btn("f-comment", "comment", n, "Komentovat") : n ? btn("f-expand", "comment", n, "Komentáře") : stat("comment", 0, "Komentáře")
     const vw = v ? btn("f-viewers", "eye", v, "Kdo příspěvek viděl") : stat("eye", 0, "Zobrazení")
     const emo = users ? `<button class="fp-rx" data-act="f-reactors" data-pid="${esc(p.id)}" data-tid="${esc(p.id)}" aria-label="Kdo reagoval: ${users}">${t.slice(0, 3).map(([e]) => `<i>${esc(e)}</i>`).join("")}</button>` : ""
     return `<div class="fp-bar"><div class="fp-btns">${rx}${cm}${vw}</div>${emo}</div>`
@@ -384,7 +384,7 @@ export function createFeed(h) {
       <section class="fs-card" role="dialog" aria-modal="true" aria-label="Komentáře">
         <header class="fs-head"><h3>${n ? `${n} ${plural(n, "komentář", "komentáře", "komentářů")}` : "Komentáře"}</h3><button class="icon-btn sm" data-act="f-thread-close" aria-label="Zavřít komentáře">${ic("close")}</button></header>
         <div class="fs-scroll">${tops.length ? tops.map(c => commentHtml(p, c, cms)).join("") : `<div class="fs-empty">Zatím tu nejsou žádné komentáře.${h.canWrite() ? " Napište první." : ""}</div>`}</div>
-        ${h.canWrite() ? `<div class="fs-foot"><div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Napsat komentář…")}</div></div>` : ""}
+        ${h.canWrite() ? `<div class="fs-foot"><div class="fc-new">${h.avatar(S.uid, "sm")}${composerHtml(`c:${p.id}`, "Komentář…")}</div></div>` : ""}
       </section>`
     document.documentElement.classList.add("has-fsheet")
     fitSheet()
@@ -430,39 +430,27 @@ export function createFeed(h) {
   // ── Psaní: příspěvek, komentář, odpověď ─────────────────────────
   const comp = k => st.comp[k] || (st.comp[k] = { text: "", files: [], gif: null, busy: false })
   const isPost = k => k === "post"
+  // Pole pro psaní (příspěvek, komentář i odpověď): text vlevo (u odpovědi s čipem oslovení), vedle skupina tlačítek (zmínka, emoji, fotka, soubor, GIF, u příspěvku anketa), vpravo Odeslat.
+  // Jakmile je text delší než řádek, tlačítka sjedou o řádek níž (třída multi na .comp, viz autosize).
+  // Oslovení v odpovědi není součást textu: na začátek se připojí až při odeslání a jde odebrat křížkem (nebo klávesou Backspace v prázdném poli).
   function composerHtml(k, ph) {
-    if (!isPost(k) && k.split(":").length === 3) return replyComposerHtml(k, ph)
-    const c = isPost(k) ? "feed-comp" : "fcomp"
-    return `<form class="${c}" data-ck="${esc(k)}" autocomplete="off" novalidate>
+    const post = isPost(k), reply = !post && k.split(":").length === 3
+    const c = comp(k), to = reply && c.rto && c.ru && c.ru !== S.uid ? c.ru : null
+    const tool = (act, icon, label, title = label) => `<button type="button" class="icon-btn" data-act="${act}" data-ck="${esc(k)}" aria-label="${label}" title="${title}">${ic(icon)}</button>`
+    const label = post ? "Nový příspěvek" : reply ? "Odpověď" : "Komentář", send = post ? "Přidat příspěvek" : "Odeslat"
+    return `<form class="${post ? "feed-comp" : "fcomp"}" data-ck="${esc(k)}" autocomplete="off" novalidate>
       <div class="ac hidden" data-ac="${esc(k)}" role="listbox" aria-label="Návrhy"></div>
-      <div class="tray hidden" data-tray="${esc(k)}" aria-live="polite"></div>
-      ${isPost(k) ? `<div class="poll-edit hidden" data-pollbox></div>` : ""}
+      ${post ? `<div class="poll-edit hidden" data-pollbox></div>` : ""}
       <div class="comp">
-        <button type="button" class="icon-btn" data-act="f-at" data-ck="${esc(k)}" aria-label="Zmínit člena" title="Zmínit (@)">${ic("at")}</button>
-        <button type="button" class="icon-btn" data-act="f-attach" data-ck="${esc(k)}" aria-label="Přiložit soubor" title="Přiložit soubor">${ic("clip")}</button>
-        ${isPost(k) ? `<button type="button" class="icon-btn" data-act="f-poll" aria-label="Přidat anketu" title="Anketa" aria-pressed="false">${ic("poll")}</button>` : ""}
-        <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Co je nového?")}" aria-label="${isPost(k) ? "Nový příspěvek" : "Komentář"}" enterkeyhint="${isPost(k) ? "enter" : "send"}"></textarea>
-        <button type="button" class="icon-btn" data-act="f-gif" data-ck="${esc(k)}" aria-label="Vložit GIF" title="GIF">${ic("sticker")}</button>
-        <button type="submit" class="icon-btn send" aria-label="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}" title="${isPost(k) ? "Přidat příspěvek" : "Odeslat"}">${ic("send")}</button>
-      </div></form>`
-  }
-  // Odpověď na komentář (jako na Facebooku): nahoře čip s oslovením a pole pro text, pod nimi řada tlačítek pro zmínku, emoji, fotku, soubor a GIF a vpravo odeslání.
-  // Oslovení není součást textu: na začátek se připojí až při odeslání a jde odebrat křížkem (nebo klávesou Backspace v prázdném poli).
-  function replyComposerHtml(k, ph) {
-    const c = comp(k), to = c.rto && c.ru && c.ru !== S.uid ? c.ru : null
-    const tool = (act, icon, label) => `<button type="button" class="icon-btn" data-act="${act}" data-ck="${esc(k)}" aria-label="${label}" title="${label}">${ic(icon)}</button>`
-    return `<form class="fcomp stack" data-ck="${esc(k)}" autocomplete="off" novalidate>
-      <div class="ac hidden" data-ac="${esc(k)}" role="listbox" aria-label="Návrhy"></div>
-      <div class="comp">
-        <div class="fc-write">
-          <span class="fc-to${to ? "" : " hidden"}" data-to="${esc(k)}"><span>${to ? esc(h.nameOf(to)) : ""}</span><button type="button" data-act="f-to-x" data-ck="${esc(k)}" aria-label="Neoslovovat" title="Neoslovovat">${ic("close")}</button></span>
-          <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Napsat odpověď…")}" aria-label="Odpověď" enterkeyhint="send"></textarea>
-        </div>
         <div class="tray hidden" data-tray="${esc(k)}" aria-live="polite"></div>
-        <div class="fc-tools">
-          ${tool("f-at", "at", "Zmínit člena")}${tool("f-emoji", "smile", "Vložit emoji")}${tool("f-photo", "image", "Přiložit fotku")}${tool("f-attach", "clip", "Přiložit soubor")}${tool("f-gif", "sticker", "Vložit GIF")}
-          <button type="submit" class="icon-btn send" aria-label="Odeslat" title="Odeslat">${ic("send")}</button>
+        <div class="fc-write">
+          ${reply ? `<span class="fc-to${to ? "" : " hidden"}" data-to="${esc(k)}"><span>${to ? esc(h.nameOf(to)) : ""}</span><button type="button" data-act="f-to-x" data-ck="${esc(k)}" aria-label="Neoslovovat" title="Neoslovovat">${ic("close")}</button></span>` : ""}
+          <textarea data-ck="${esc(k)}" rows="1" maxlength="${MAX_TEXT + 200}" placeholder="${esc(ph || "Co je nového?")}" aria-label="${label}" enterkeyhint="${post ? "enter" : "send"}"></textarea>
         </div>
+        <div class="fc-tools">
+          ${tool("f-at", "at", "Zmínit člena", "Zmínit (@)")}${tool("f-emoji", "smile", "Vložit emoji")}${tool("f-photo", "image", "Přiložit fotku")}${tool("f-attach", "clip", "Přiložit soubor")}${post ? `<button type="button" class="icon-btn" data-act="f-poll" aria-label="Přidat anketu" title="Anketa" aria-pressed="false">${ic("poll")}</button>` : ""}${tool("f-gif", "sticker", "Vložit GIF")}
+        </div>
+        <button type="submit" class="icon-btn send" aria-label="${send}" title="${send}">${ic("send")}</button>
       </div></form>`
   }
   // Editor ankety (stejný pro nový příspěvek i pozdější úpravu): název nahoře, typ, možnosti dole, uzávěrka.
@@ -517,7 +505,19 @@ export function createFeed(h) {
     const ed = pollEditor(box, c.poll)
     if (focus) ed.focus()
   }
-  const autosize = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px" }
+  const fit = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px" }
+  // pole je na jeden řádek, dokud se text vejde; delší text nebo nový řádek přesune tlačítka pod něj (a drží se tak, dokud pole není prázdné)
+  const autosize = ta => {
+    fit(ta)
+    const box = ta.closest(".feed-comp .comp, .fcomp .comp"); if (!box) return
+    if (!ta.value) {   // prázdné pole: tlačítka vedle, ale jen když zbyde dost místa pro zástupný text (jinak pod něj)
+      box.classList.remove("multi"); fit(ta)
+      if (ta.offsetParent && ta.clientWidth < 170) { box.classList.add("multi"); fit(ta) }
+      return
+    }
+    const cs = getComputedStyle(ta), one = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+    if (!box.classList.contains("multi") && (ta.value.includes("\n") || ta.scrollHeight > one * 1.4)) { box.classList.add("multi"); fit(ta) }
+  }
   const autosizeAll = root => $$("textarea", root).forEach(autosize)
   const formOf = k => $(`form[data-ck="${CSS.escape(k)}"]`)
   const taOf = k => $(`textarea[data-ck="${CSS.escape(k)}"]`)
@@ -556,6 +556,7 @@ export function createFeed(h) {
   }
   // linie vlákna: svislá čára od avataru komentáře k první odpovědi (vzdálenost zná až rozložení, proto se měří)
   function syncLines() {
+    for (const ta of document.querySelectorAll(".feed-comp textarea, .fcomp textarea")) autosize(ta)
     for (const w of document.querySelectorAll(".fc-write")) { const to = w.querySelector(".fc-to"); w.style.setProperty("--to-w", to && !to.classList.contains("hidden") ? to.offsetWidth + 6 + "px" : "0px") }
     for (const rep of document.querySelectorAll(".fc.d0 > .fc-main > .fc-replies")) {
       const av = rep.parentElement.parentElement.querySelector(":scope > .fc-av"); if (!av) continue
@@ -799,7 +800,7 @@ export function createFeed(h) {
     "f-viewers": el => openViewers(el.dataset.pid),
     "f-thread": el => openThread(el.dataset.pid, el.dataset.focus === "1"),
     "f-thread-close": () => closeThread(),
-    "f-comment": el => { st.openCm.add(el.dataset.pid); renderPosts(); $(`textarea[data-ck="${CSS.escape("c:" + el.dataset.pid)}"]`)?.focus() },
+    "f-comment": el => { const pid = el.dataset.pid; st.openCm.add(pid); renderPosts(); requestAnimationFrame(() => requestAnimationFrame(() => $(`#fp-${CSS.escape(pid)} .fp-comments`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }))) },
     "f-reply": el => {
       const { pid, cid, ru } = el.dataset, k = `c:${pid}:${cid}`
       st.replying = k; openChain(pid, cid); st.openCm.add(pid)

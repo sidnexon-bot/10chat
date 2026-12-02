@@ -826,13 +826,8 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fc-bubble .msg-text { display: inline; font-size: 14px; line-height: 20px; }
 .fc-meta { padding: 1px 0; gap: 2px 14px; }
 .feed-comp { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
-.feed-comp .comp { background: none; box-shadow: none; padding: 0; }
-.feed-comp .comp:focus-within, .fcomp .comp:focus-within { box-shadow: none; }
-.feed-comp .comp textarea { padding: 10px 4px; }
 .comp .icon-btn.send { background: none; color: var(--accent); }
 .comp .icon-btn.send:hover:not(:disabled) { background: var(--accent-soft); }
-.fcomp .comp { background: none; box-shadow: inset 0 -1px 0 var(--line); border-radius: 0; padding: 0 0 0 2px; }
-.fcomp .comp:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
 .feed-comp .comp .icon-btn.on { color: var(--accent); background: var(--accent-soft); }
 @media (max-width: 480px) { .fp-body { padding-left: 0; } }   /* komentáře zůstávají odsazené: avatar komentáře je pod jménem autora příspěvku */
 
@@ -1241,16 +1236,21 @@ button.fb:hover { background: var(--hover); }
 .fc.d1:not(:last-child)::after { content: ""; position: absolute; left: -23px; top: 0; bottom: -8px; border-left: 2px solid var(--fc-line); }
 .fc-new.reply .av, .fc-new.reply .av.sm { width: 24px; height: 24px; font-size: 10px; margin-top: 0; }
 .fc-new.reply { margin-top: 0; }
-.fcomp.stack .comp { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 6px 8px 2px 12px; border-radius: 18px; background: var(--fill); box-shadow: none; }
-.fcomp.stack .comp:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
-.fc-write { position: relative; min-width: 0; }   /* čip leží na začátku prvního řádku, text se odsadí jen na prvním řádku (text-indent), další řádky začínají pod ním */
-.fcomp.stack .comp textarea { display: block; width: 100%; min-width: 0; padding: 6px 0; text-indent: var(--to-w, 0px); }
-.fc-to { position: absolute; left: 0; top: 5px; z-index: 1; display: inline-flex; align-items: center; gap: 2px; max-width: calc(100% - 56px); padding: 1px 3px 1px 8px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 15px; line-height: 22px; font-weight: 600; }
+
+/* ── Pole pro psaní (příspěvek, komentář, odpověď): text vlevo, vedle tlačítka, vpravo Odeslat; delší text posune tlačítka o řádek níž ── */
+.feed-comp .comp, .fcomp .comp { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 3px 6px 3px 14px; border-radius: 20px; background: var(--fill); box-shadow: none; }
+.feed-comp .comp:focus-within, .fcomp .comp:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.feed-comp .comp > .tray, .fcomp .comp > .tray { order: -1; flex: 1 0 100%; margin: 6px 0 2px -8px; }
+.fc-write { position: relative; flex: 1 1 0; min-width: 0; }   /* čip oslovení leží na začátku prvního řádku, text se odsadí jen na prvním řádku (text-indent), další řádky začínají pod ním */
+.feed-comp .fc-write textarea, .fcomp .fc-write textarea { display: block; width: 100%; min-width: 0; padding: 8px 0; text-indent: var(--to-w, 0px); }
+.fc-tools { flex: none; display: flex; align-items: center; }
+.feed-comp .comp .send, .fcomp .comp .send { flex: none; }
+.comp.multi .fc-write { flex-basis: 100%; }
+.comp.multi .fc-tools { margin-left: -8px; }
+.comp.multi .send { margin-left: auto; }
+.fc-to { position: absolute; left: 0; top: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 2px; max-width: calc(100% - 56px); padding: 1px 3px 1px 8px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 15px; line-height: 22px; font-weight: 600; }
 .fc-to > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-to button { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: inherit; opacity: .7; }
 .fc-to button:hover { opacity: 1; background: var(--hover); }
 .fc-to .ic { width: 12px; height: 12px; }
-.fcomp.stack .tray { margin: 4px 0 0; }
-.fc-tools { display: flex; align-items: center; gap: 2px; margin: 0 0 0 -8px; }
-.fc-tools .send { margin-left: auto; }
 

@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.9.0 (2. 12. 2026)
+Pole pro psaní na zdi a tlačítko Komentáře.
+- **Tlačítko Komentáře** v liště pod příspěvkem otevře diskusi, aniž by zaměřilo pole pro psaní (na telefonu tedy nevyskočí klávesnice). Na počítači rozbalí všechny komentáře a doroluje k nim.
+- **Jednotné pole pro psaní** u příspěvku („Co je nového?“), komentáře i odpovědi: text (zástupný text) na začátku, vedle skupina tlačítek (zmínka, emoji, fotka, soubor, GIF, u příspěvku anketa) a vpravo Odeslat. Jakmile je text delší než řádek nebo je v něm nový řádek, tlačítka sjedou o řádek níž a drží se tam, dokud pole není prázdné. Když pro zástupný text vedle tlačítek nezbývá místo (úzký telefon), je zástupný text na prvním řádku a tlačítka pod ním. Rozložení řídí `autosize()` a `syncLines()` (třída `multi` na `.comp`).
+- Příspěvek má nově i emoji a fotku (dřív jen @, soubor, anketa a GIF). Zástupný text komentáře v kartě na telefonu je kratší („Komentář…“).
+
 ## 2.8.0 (2. 12. 2026)
 Odpovědi na komentáře ve Feedu ve stylu Facebooku.
 - **Linie vlákna:** od avataru komentáře vede svislá čára k odpovědím a každá odpověď (i pole pro novou odpověď) do ní zasahuje zaobleným obloukem. Délku čáry měří `syncLines()` po každém vykreslení (podle rozložení a načtených obrázků).
