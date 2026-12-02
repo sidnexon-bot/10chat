@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.10.0 (2. 12. 2026)
+Komentáře a odpovědi ve Feedu: tři úrovně a lišta jako u příspěvků.
+- **Třetí úroveň vlákna:** komentář, odpověď a odpověď na odpověď. Odpověď na odpověď se zanoří pod odpověď vlastní větví linie (oblouk od avataru odpovědi); odpověď na třetí úroveň se zařadí vedle ní (rodičem je odpověď druhé úrovně), takže se hlouběji nezanořuje. Oslovení čipem funguje beze změny. Smazání odpovědi smaže i její odpovědi. Starší hlubší větve se vykreslí zploštěně pod odpovědí.
+- **Lišta komentáře** má jen Reagovat a Odpovědět: SVG ikony s počtem (smajlík s počtem reakcí, šipka s počtem odpovědí; u třetí úrovně jen ikona). Reagovat otevře výběr emoji (jedna reakce na člena), zvýrazní se, když reagujete. Vpravo je badge s nejčastějšími emoji jako u příspěvku (společná funkce `emoBadge()`); klepnutím se ukáže, kdo reagoval.
+- Tlačítko „Líbí se mi“ (palec) u komentářů zmizelo, spolu s ním starý řádek s odkazy a mrtvý kód (`rxButton`, `actionBtns`, styly `fc-meta`, `fc-link`, `fa-btn`).
+
 ## 2.9.0 (2. 12. 2026)
 Pole pro psaní na zdi a tlačítko Komentáře.
 - **Tlačítko Komentáře** v liště pod příspěvkem otevře diskusi, aniž by zaměřilo pole pro psaní (na telefonu tedy nevyskočí klávesnice). Na počítači rozbalí všechny komentáře a doroluje k nim.

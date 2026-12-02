@@ -667,11 +667,6 @@ html.dark .toast { background: #f2f2f7; color: #111; }
 .fp-body { padding: 8px 2px 4px; }
 .fp-body .msg-text { font-size: 16px; line-height: 22px; }
 .fp-body .atts, .fp-body .gif { margin-top: 8px; }
-.fa-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border-radius: var(--r-ctl); color: var(--muted); font-size: 14px; font-weight: 600; }
-.fa-btn.icon { flex: none; width: 44px; }
-.fa-btn .ic { width: 18px; height: 18px; }
-.fa-btn:hover { background: var(--hover); }
-.fa-btn.on { color: var(--accent); }
 .fp-comments { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 8px; }
 .fc { display: flex; gap: 8px; align-items: flex-start; }
 .fc-av { flex: none; }
@@ -680,12 +675,6 @@ html.dark .toast { background: #f2f2f7; color: #111; }
 .fc-bubble .msg-name { display: inline; margin-right: 6px; }
 .fc-bubble .msg-text { font-size: 15px; line-height: 21px; }
 .fc-bubble .atts, .fc-bubble .gif { margin-top: 4px; }
-.fc-bubble .reacts { margin: 4px 0 0; }
-.fc-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; padding: 2px 10px; color: var(--muted); font-size: 12px; line-height: 20px; }
-.fc-meta .icon-btn { width: 24px; height: 24px; margin: -2px 0; }
-.fc-link { color: var(--muted); font-size: 12px; font-weight: 600; padding: 2px 0; }
-.fc-link:hover { text-decoration: underline; }
-.fc-link.on { color: var(--accent); }
 .fc-more { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; color: var(--muted); font-size: 13px; font-weight: 600; border-radius: var(--r-ctl); }
 .fc-more:hover { background: var(--hover); }
 .fc-more .ic { width: 14px; height: 14px; }
@@ -724,13 +713,6 @@ html.dark .toast { background: #f2f2f7; color: #111; }
   .comp textarea, .fcomp .comp textarea, .fld input:not([type=checkbox]), .fld textarea, .feed-search input { font-size: 16px; }
 }
 
-.fc-link > .ic { display: none; }
-@media (max-width: 480px) {
-  .fc-meta { gap: 2px 10px; padding: 2px 8px; }
-  .fc-link .fc-lbl { display: none; }
-  .fc-link > .ic { display: block; width: 16px; height: 16px; }
-  .fc-link[data-act="f-react-pick"] { min-width: 28px; display: inline-flex; align-items: center; justify-content: center; }
-}
 
 /* Telefon (Apple i Android): karty bez okraje, odlišení dává jen plocha */
 @media (max-width: 768px) {
@@ -816,15 +798,10 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fp-who small, .fp-who time, .fp-who .edited, .fp-who .sep { color: var(--muted); font-size: 13px; white-space: nowrap; flex: none; }
 .fp-body { padding: 8px 0 4px 50px; }
 .fp-body .msg-text { font-size: 15px; line-height: 21px; }
-.fa-btn { flex: none; min-width: 40px; min-height: 40px; padding: 0 10px; gap: 6px; color: var(--text); font-size: 13px; font-weight: 500; }
-.fa-btn .ic { width: 20px; height: 20px; stroke-width: 1.6; }
-.fa-btn:disabled { opacity: .6; }
-.fa-btn.on { color: var(--accent); }
 .fp-comments { padding: 4px 0 6px 46px; gap: 10px; }
 .fc-bubble { display: block; padding: 0; border-radius: 0; background: none; font-size: 14px; line-height: 20px; }
 .fc-bubble .msg-name { display: inline; margin-right: 6px; font-size: 14px; }
 .fc-bubble .msg-text { display: inline; font-size: 14px; line-height: 20px; }
-.fc-meta { padding: 1px 0; gap: 2px 14px; }
 .feed-comp { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
 .comp .icon-btn.send { background: none; color: var(--accent); }
 .comp .icon-btn.send:hover:not(:disabled) { background: var(--accent-soft); }
@@ -883,10 +860,6 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 .fc-head .fc-more-btn { margin: 0 -6px 0 auto; width: 28px; height: 28px; }
 .fc-bubble { margin-top: 1px; }
 .fc-bubble .msg-text { display: block; }
-.fc-meta { gap: 0; padding: 0; margin: 2px 0 0 -10px; align-items: center; flex-wrap: wrap; }
-.fc-meta .fa-btn { min-width: 36px; min-height: 34px; padding: 0 10px; }
-.fc-meta .fa-btn .ic { width: 18px; height: 18px; }
-.fc-meta .reacts { margin: 0 0 0 2px; }
 .fc-head .msg-name { color: var(--text); font-weight: 700; }
 
 /* Odpovědi výrazněji odsazené pod nadřazeným komentářem */
@@ -916,12 +889,11 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
 @media (min-width: 769px) { .fsheet { display: none !important; } }
 
 /* Počty pod příspěvkem (reakce, komentáře, zobrazení) a seznamy uživatelů */
-.fp-rx, .fc-rx { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); border-radius: var(--r-ctl); }
+.fp-rx { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); border-radius: var(--r-ctl); }
 .fp-rx { padding: 4px 2px; font-size: 14px; }
-.fc-rx { min-height: 34px; padding: 0 8px; font-size: 13px; }
-.fp-rx:hover b, .fc-rx:hover b { text-decoration: underline; }
+.fp-rx:hover b { text-decoration: underline; }
 .fp-emo { font-size: 15px; letter-spacing: -2px; }
-.fp-rx b, .fc-rx b { font-weight: 500; }
+.fp-rx b { font-weight: 500; }
 .ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ul-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; }
 .ul-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1229,11 +1201,13 @@ button.fb:hover { background: var(--hover); }
 @media (max-width: 480px) { .fb { padding: 0 8px; gap: 5px; } }
 
 /* ── Odpovědi (vzor Facebook): linie od avataru komentáře k odpovědím, skládané pole s lištou příloh ── */
-.fc-replies { position: relative; display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; padding: 0; --fc-line: color-mix(in srgb, var(--muted) 45%, transparent); }
-.fc-replies::before { content: ""; position: absolute; left: -23px; top: calc(-1 * var(--up, 0px)); height: var(--up, 0px); border-left: 2px solid var(--fc-line); }
-.fc.d1, .fc-new.reply { position: relative; }
-.fc.d1::before, .fc-new.reply::before { content: ""; position: absolute; left: -23px; top: -8px; width: 21px; height: 20px; border-left: 2px solid var(--fc-line); border-bottom: 2px solid var(--fc-line); border-bottom-left-radius: 12px; }
-.fc.d1:not(:last-child)::after { content: ""; position: absolute; left: -23px; top: 0; bottom: -8px; border-left: 2px solid var(--fc-line); }
+.fc-replies { position: relative; display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; padding: 0; --fc-line: color-mix(in srgb, var(--muted) 45%, transparent); --cx: calc(8px + var(--av, 28px) / 2); }
+.fc.d1 > .fc-main > .fc-replies { --av: 24px; }
+.fc-replies::before { content: ""; position: absolute; left: calc(-1 * var(--cx) - 1px); top: calc(-1 * var(--up, 0px)); height: var(--up, 0px); border-left: 2px solid var(--fc-line); }
+.fc.d1, .fc.d2, .fc-new.reply { position: relative; }
+.fc.d1::before, .fc.d2::before, .fc-new.reply::before { content: ""; position: absolute; left: calc(-1 * var(--cx) - 1px); top: -8px; width: calc(var(--cx) - 2px); height: 20px; border-left: 2px solid var(--fc-line); border-bottom: 2px solid var(--fc-line); border-bottom-left-radius: 12px; }
+.fc.d1:not(:last-child)::after, .fc.d2:not(:last-child)::after { content: ""; position: absolute; left: calc(-1 * var(--cx) - 1px); top: 0; bottom: -8px; border-left: 2px solid var(--fc-line); }
+.fc.d2 .av.sm { width: 24px; height: 24px; font-size: 10px; }
 .fc-new.reply .av, .fc-new.reply .av.sm { width: 24px; height: 24px; font-size: 10px; margin-top: 0; }
 .fc-new.reply { margin-top: 0; }
 
@@ -1253,4 +1227,11 @@ button.fb:hover { background: var(--hover); }
 .fc-to button { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: inherit; opacity: .7; }
 .fc-to button:hover { opacity: 1; background: var(--hover); }
 .fc-to .ic { width: 12px; height: 12px; }
+
+/* Lišta komentáře: Reagovat a Odpovědět (ikona a počet), vpravo emoji jako u příspěvku */
+.fc-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 0 -8px; }
+.fb.sm { min-height: 32px; padding: 0 8px; gap: 5px; font-size: 13px; }
+.fb.sm .ic { width: 20px; height: 20px; }
+.fc-bar .fp-rx { padding: 2px 0 2px 8px; }
+.fc-bar .fp-rx i { width: 20px; height: 20px; font-size: 12px; }
 
