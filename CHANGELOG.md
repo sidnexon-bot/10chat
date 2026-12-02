@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.4 (2. 12. 2026)
+Zkouška opravy mezery pod polem pro zprávu v aplikaci na ploše iPhonu.
+- Diagnostika z iPhonu ukázala, že v aplikaci na ploše hlásí okno výšku 793 px (`innerHeight`, `visualViewport`, `100vh`), kdežto obrazovka má 852 px; rozdíl je horní bezpečná oblast (59 px). Aplikace i pole pro zprávu tak končí o tolik výš než obrazovka, přitom dolní bezpečná oblast (34 px) je hlášena správně.
+- **Nastavení, Ladění, Zkusit opravu mezery (iPhone):** volitelný přepínač rozloží aplikaci na plnou výšku obrazovky (`screen.height`), jen v aplikaci na ploše a ne při psaní. Je vypnutý, dokud se neověří; po ověření se z něj udělá výchozí chování.
+- Diagnostika navíc ukazuje `100vh`, `lvh`, `svh`, `dvh`, rozměry `html` a `body` a dvě čáry pod 793 px (oranžová, purpurová), podle nichž je vidět, jestli se pod původní okraj dá kreslit.
+
 ## 2.14.3 (2. 12. 2026)
 Diagnostika rozložení pro hledání mezery pod polem pro zprávu na iPhonu.
 - **Nastavení, Ladění, Diagnostika rozložení:** přepínač zobrazí nahoře přehled rozměrů (okno, `visualViewport`, obrazovka, bezpečné oblasti, polohy aplikace, seznamu a pole pro zprávu) a vykreslí barevné čáry: červená okraj aplikace, zelená pole pro zprávu, azurová dolní okraj rozložení. Stav se pamatuje v zařízení; vypíná se stejným přepínačem. Slouží k určení příčiny mezery na iPhonu; po vyřešení se odstraní.

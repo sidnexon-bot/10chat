@@ -1583,6 +1583,8 @@ function settingsDialog() {
     <h3 class="sec2">Ladění</h3>
     <div class="set-row"><div><b>Diagnostika rozložení</b><small>Ukáže rozměry plochy a barevné čáry okrajů. Pro hledání chyb zobrazení; pošlete mi snímek obrazovky.</small></div>
       <button class="switch${lsGet("10chat_debug") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_debug") === "1"}" data-act="debug-toggle" aria-label="Diagnostika rozložení"><i></i></button></div>
+    <div class="set-row"><div><b>Zkusit opravu mezery (iPhone)</b><small>Roztáhne aplikaci na celou výšku obrazovky. Zkouška: nepomůže-li, vypněte.</small></div>
+      <button class="switch${lsGet("10chat_fullh") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_fullh") === "1"}" data-act="fullh-toggle" aria-label="Zkusit opravu mezery"><i></i></button></div>
     <h3 class="sec2">Další aplikace 10men</h3>
     <div class="links">${[["10base", "https://app.10men.cz"], ["10space", "https://space.10men.cz"], ["10korun", "https://cash.10men.cz"], ["Marek", "https://marek.10men.cz"]].map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(n)}${ic("external")}</a>`).join("")}</div>
     ${isMod() ? `<h3 class="sec2">Správa</h3><div class="links"><button class="btn" data-act="new-channel">Nový kanál</button><button class="btn" data-act="manage-roles">Správa rolí</button></div>` : ""}
@@ -1752,6 +1754,7 @@ const ACTIONS = {
   camera: () => M.takePhoto({ fileInput: $("#file-in"), openModal, closeModal, toast, onFile: f => addFiles([f]) }),
   "comp-emoji": el => openEmojiPicker(el, null, e => { const ta = $("#msg-input"); if (!ta) return; const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + e + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a + e.length, a + e.length); ta.dispatchEvent(new Event("input")) }, "Emoji"),
   "media-pick": el => openMediaPicker(el),
+  "fullh-toggle": el => { const on = lsGet("10chat_fullh") !== "1"; lsSet("10chat_fullh", on ? "1" : ""); el.classList.toggle("on", on); el.setAttribute("aria-checked", on); window.dispatchEvent(new Event("resize")) },
   "debug-toggle": el => { const on = lsGet("10chat_debug") !== "1"; lsSet("10chat_debug", on ? "1" : ""); el.classList.toggle("on", on); el.setAttribute("aria-checked", on); debugLayout(on) },
   "tray-del": el => { const l = S.pend[S.rid] || [], i = l.findIndex(x => x.key === el.dataset.k); if (i >= 0) { const [x] = l.splice(i, 1); x.previewUrl && URL.revokeObjectURL(x.previewUrl); if (!l.length) delete S.pend[S.rid]; renderTray() } },
   lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
@@ -1784,13 +1787,15 @@ addEventListener("hashchange", () => { closePop() })
 // Diagnostika rozložení (Nastavení, Ladění): rozměry plochy, bezpečné oblasti a barevné čáry okrajů aplikace (červená), pole pro zprávu (zelená) a dolního okraje rozložení (azurová)
 let dbgTimer = null
 function debugLayout(on) {
-  document.querySelectorAll("#dbg, #dbg-line, #dbg-style").forEach(e => e.remove()); clearInterval(dbgTimer); dbgTimer = null
+  document.querySelectorAll("#dbg, #dbg-line, #dbg-l2, #dbg-l3, #dbg-style").forEach(e => e.remove()); clearInterval(dbgTimer); dbgTimer = null
   if (!on) return
-  const st = document.createElement("style"); st.id = "dbg-style"; st.textContent = ".app{outline:3px solid red !important;outline-offset:-3px} .composer{outline:2px solid #0c0 !important;outline-offset:-2px} #dbg-line{position:fixed;left:0;right:0;bottom:0;height:3px;background:cyan;z-index:99998;pointer-events:none} #dbg{position:fixed;left:6px;right:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:99999;padding:4px 6px;border-radius:8px;background:rgba(0,0,0,.82);color:#7f7;font:10px/13px ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre-wrap}"
+  const st = document.createElement("style"); st.id = "dbg-style"; st.textContent = ".app{outline:3px solid red !important;outline-offset:-3px} .composer{outline:2px solid #0c0 !important;outline-offset:-2px} #dbg-line{position:fixed;left:0;right:0;bottom:0;height:3px;background:cyan;z-index:99998;pointer-events:none} #dbg-l2{position:fixed;left:0;right:0;top:800px;height:3px;background:orange;z-index:99998;pointer-events:none} #dbg-l3{position:fixed;left:0;right:0;top:846px;height:3px;background:magenta;z-index:99998;pointer-events:none} #dbg{position:fixed;left:6px;right:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:99999;padding:4px 6px;border-radius:8px;background:rgba(0,0,0,.82);color:#7f7;font:10px/13px ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre-wrap}"
   document.head.appendChild(st)
   const line = document.createElement("div"); line.id = "dbg-line"; document.body.appendChild(line)
+  for (const id of ["dbg-l2", "dbg-l3"]) { const l = document.createElement("div"); l.id = id; document.body.appendChild(l) }
   const box = document.createElement("div"); box.id = "dbg"; document.body.appendChild(box)
   const probe = document.createElement("div"); probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) 0"; document.body.appendChild(probe)
+  const probeH = u => { const d = document.createElement("div"); d.style.cssText = `position:fixed;visibility:hidden;height:${u};width:1px`; document.body.appendChild(d); const h = Math.round(d.getBoundingClientRect().height); d.remove(); return h }
   const r = e => { if (!e) return "-"; const b = e.getBoundingClientRect(); return `${Math.round(b.top)}..${Math.round(b.bottom)} (v ${Math.round(b.height)})` }
   const tick = () => {
     const vv = window.visualViewport, ps = getComputedStyle(probe)
@@ -1798,6 +1803,7 @@ function debugLayout(on) {
       `inner ${innerWidth}x${innerHeight}  outer ${outerWidth}x${outerHeight}  screen ${screen.width}x${screen.height}`,
       `visualViewport ${vv ? Math.round(vv.width) + "x" + Math.round(vv.height) + " top " + Math.round(vv.offsetTop) + " scale " + vv.scale : "-"}  docEl ${document.documentElement.clientHeight}  scrollY ${Math.round(scrollY)}`,
       `safe top ${ps.paddingTop} bottom ${ps.paddingBottom}   --app-h ${document.documentElement.style.getPropertyValue("--app-h")} --app-t ${document.documentElement.style.getPropertyValue("--app-t")}`,
+      `vh ${probeH("100vh")} lvh ${probeH("100lvh")} svh ${probeH("100svh")} dvh ${probeH("100dvh")}  html ${r(document.documentElement)} body ${r(document.body)}`,
       `.app ${r($(".app"))}`, `.main ${r($(".main"))}`, `.list-wrap ${r($(".list-wrap"))}`, `#composer ${r($("#composer"))}`, `.comp ${r($(".comp"))}`].join("\n")
   }
   tick(); dbgTimer = setInterval(tick, 500)
@@ -1806,8 +1812,13 @@ if (lsGet("10chat_debug") === "1") addEventListener("load", () => debugLayout(tr
 
 // Rozměr viditelné plochy do CSS (--app-h, --app-t): na iPhonu je rozložení v aplikaci na ploše občas vyšší než viditelná plocha
 if (window.visualViewport) {
-  const vv = visualViewport, syncVv = () => { const st = document.documentElement.style; st.setProperty("--app-h", Math.round(vv.height) + "px"); st.setProperty("--app-t", Math.round(vv.offsetTop) + "px") }
-  syncVv(); vv.addEventListener("resize", syncVv); vv.addEventListener("scroll", syncVv)
+  const vv = visualViewport, syncVv = () => {
+    const st = document.documentElement.style
+    // zkouška: v aplikaci na ploše hlásí iPhone okno o výšku stavového řádku nižší než obrazovka; volitelně se rozloží na celou obrazovku
+    const full = lsGet("10chat_fullh") === "1" && navigator.standalone === true && !document.activeElement?.matches?.("textarea, input")
+    st.setProperty("--app-h", Math.round(full ? Math.max(screen.height, vv.height) : vv.height) + "px"); st.setProperty("--app-t", Math.round(vv.offsetTop) + "px")
+  }
+  syncVv(); vv.addEventListener("resize", syncVv); vv.addEventListener("scroll", syncVv); addEventListener("resize", syncVv); addEventListener("focusout", () => setTimeout(syncVv, 200))
 }
 // iOS: po zavření klávesnice někdy zůstane stránka posunutá a pod polem pro zprávu je prázdné místo; po odchodu z pole se vrátí na začátek
 const resetScroll = () => { const a = document.activeElement; if (a && a.matches?.("textarea, input")) return; if (scrollY || (window.visualViewport && visualViewport.offsetTop)) scrollTo(0, 0) }
