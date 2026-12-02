@@ -2,6 +2,10 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.11 (2. 12. 2026)
+Zkouška záhlaví: rozmazání pod stavovým řádkem na iPhonu začíná příliš brzo (rozmazaný je i nadpis a profil, takže vrstva leží přes záhlaví).
+- **Nastavení, Zkouška záhlaví:** Výchozí, Bez blur (záhlaví bez `backdrop-filter`, plné pozadí), Nelepí (záhlaví `position: static`), Obojí. Slouží k určení, zda efekt vyvolává blur záhlaví, jeho přilepení, nebo systém (iOS 26). Po ověření se funkční režim udělá výchozím a zkouška odstraní.
+
 ## 2.14.10 (2. 12. 2026)
 Pole pro zprávu v chatu má dole stejné odsazení jako pole komentáře.
 - Odsazení pod polem je 8 px plus celá dolní bezpečná oblast (dřív bezpečná oblast minus 12 px, tedy o 20 px méně). Při psaní zůstává 8 px.
