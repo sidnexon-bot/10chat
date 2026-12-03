@@ -785,8 +785,8 @@ html[data-platform="apple"] .tabbar .tb-badge { z-index: 4; }
    Seznam kanálů, Oznámení, Členové, seznam akcí a zeď Feedu rolují celým dokumentem (gumové okraje, klepnutí na stavový řádek,
    Safari schová lištu). Rámeček s vnitřním posunem zůstává jen v konverzaci, kde se seznam zpráv drží dole a nad klávesnicí. */
 @media (max-width: 768px) {
-  html:has(.app:is([data-view="list"], [data-view="feed"])), body:has(.app:is([data-view="list"], [data-view="feed"])) { height: auto; min-height: 100%; overflow: visible; overscroll-behavior: auto; }
-  .app:is([data-view="list"], [data-view="feed"]) { position: static; min-height: 100vh; min-height: 100dvh; }
+  html:has(.app:is([data-view="list"], [data-view="feed"], [data-view="settings"])), body:has(.app:is([data-view="list"], [data-view="feed"], [data-view="settings"])) { height: auto; min-height: 100%; overflow: visible; overscroll-behavior: auto; }
+  .app:is([data-view="list"], [data-view="feed"], [data-view="settings"]) { position: static; min-height: 100vh; min-height: 100dvh; }
   .app:is([data-view="list"], [data-view="feed"]) :is(.panel, .feed-items, .feed-scroll) { overflow: visible; flex: none; min-height: 0; }
   .app[data-view="feed"] .feed[data-v="wall"] { padding-top: 0; }
   .app[data-view="feed"] .feed[data-v="wall"] #feed-head { position: sticky; top: 0; z-index: 5; padding-top: calc(8px + var(--safe-t)); }
@@ -1319,3 +1319,85 @@ html.vp-short { --safe-b: 0px; }   /* viz syncShortVp v app.js */
 }
 
 
+
+/* ── Nastavení jako stránka (settings.js): rozcestník s profilem, skupiny s barevnými ikonami a šipkami, podstránky; stejná struktura jako v 10base, 10space a 10korun ── */
+.settings { display: none; min-width: 0; flex: 1; flex-direction: column; background: var(--bg); padding-top: var(--safe-t); }
+.app[data-view="settings"] .main, .app[data-view="settings"] .feed { display: none; }
+.app[data-view="settings"] .settings { display: flex; }
+@media (max-width: 768px) { .app[data-view="settings"] :is(.side, .aside, .tabbar) { display: none; } }
+.st-wrap { width: 100%; max-width: 720px; margin: 0 auto; padding: 0 16px 32px; }
+.st-title, h2.st-ptitle { margin: 8px 6px 4px; font-size: 28px; line-height: 34px; font-weight: var(--page-w); letter-spacing: -.03em; outline: none; }
+h2.st-ptitle { margin-bottom: 10px; }
+.st-back { display: inline-flex; align-items: center; gap: 2px; margin: 8px 0 0 -6px; padding: 6px 12px 6px 4px; border-radius: var(--r-pill); color: var(--accent); font-size: 16px; font-weight: 500; }
+.st-back .ic { width: 20px; height: 20px; }
+.st-back:hover { background: var(--hover); }
+h3.st-sec { margin: 22px 0 8px; padding: 0 6px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.st-grp { background: var(--card); border-radius: var(--r-card); overflow: hidden; }
+.st-nav { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 4px 14px; text-align: left; color: var(--text); text-decoration: none; background: transparent; font-size: var(--card-fs); }
+.st-nav + .st-nav::before { content: ""; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--line); }
+button.st-nav:active, button.st-prof:active, a.st-nav:active { background: var(--fill); }
+button.st-nav:focus-visible, button.st-prof:focus-visible, a.st-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.st-static { cursor: default; }
+.st-nic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; color: #fff; }
+.st-nic .ic { width: 18px; height: 18px; }
+.st-nl { flex: 1; min-width: 0; font-weight: 400; }
+.st-nsub { display: none; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--muted); }
+.st-nv { flex: none; max-width: 45%; font-size: 14px; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-nchev { flex: none; display: inline-flex; color: var(--muted); opacity: .6; }
+.st-nchev .ic { width: 16px; height: 16px; stroke-width: 2.4; }
+.st-prof { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; margin-top: 8px; padding: 10px 14px; text-align: left; color: var(--text); }
+.st-prof b { display: block; font-size: 20px; line-height: 26px; font-weight: 600; overflow-wrap: anywhere; }
+.st-prof .st-nsub { display: block; margin-top: 2px; }
+.st-card { background: var(--card); border-radius: var(--r-card); padding: 6px 16px 10px; }
+.st-sub-view .st-card + .st-card { margin-top: 14px; }
+.st-card .set-row.st-col { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 0; }
+.st-card .set-row + .set-row { border-top: 1px solid var(--line); }
+.st-hint { margin: 8px 0 4px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.st-who { display: flex; justify-content: center; padding: 8px 0 12px; }
+.st-info { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.st-who + .st-info, .st-hint + .st-info { border-top: 0; }
+.st-info .st-name { flex: none; width: 150px; color: var(--muted); }
+.st-val { flex: 1; text-align: right; overflow-wrap: anywhere; }
+.st-empty-v { color: var(--muted); }
+.st-foot { display: flex; justify-content: center; margin-top: 24px; }
+.st-anim > :not(.st-back) { animation: st-in var(--m-base) var(--ios); }
+@keyframes st-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .st-anim > :not(.st-back) { animation: none; } }
+@media (max-width: 768px) { .st-title { margin-left: 6px; } .st-info { flex-direction: column; gap: 2px; } .st-info .st-name { width: auto; } .st-val { text-align: left; } .st-nv { display: none; } .st-nav .st-nsub { display: block; } }
+/* Android: tonální kolečka s ikonou, hodnota pod názvem, bez dělicích čar, nadpisy skupin ve větě */
+html[data-platform="android"] h3.st-sec { text-transform: none; font-size: 14px; font-weight: 500; letter-spacing: .01em; color: var(--accent); }
+html[data-platform="android"] .st-title, html[data-platform="android"] h2.st-ptitle { font-size: 24px; line-height: 32px; letter-spacing: 0; }
+html[data-platform="android"] .st-nav { min-height: 64px; }
+html[data-platform="android"] .st-nav + .st-nav::before { display: none; }
+html[data-platform="android"] .st-nic { width: 40px; height: 40px; border-radius: 50%; background: var(--fill) !important; color: var(--accent); }
+html[data-platform="android"] .st-nic .ic { width: 20px; height: 20px; }
+html[data-platform="android"] .st-nsub { display: block; }
+html[data-platform="android"] .st-nv { display: none; }
+html[data-platform="android"] .st-grp { padding: 4px 0; }
+/* Počítač (Fluent): kategorie vlevo, obsah vpravo */
+@media (min-width: 769px) {
+  .settings { margin: 8px 8px 8px 0; padding-top: 0; border-radius: var(--r-card); background: var(--layer); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .st-two { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .st-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px; }
+  .st-top .st-back { margin: 0; }
+  .st-top .st-title { margin: 0; font-size: 20px; line-height: 28px; }
+  .st-two-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+  .st-two-nav { overflow-y: auto; padding: 0 12px 24px; border-right: 1px solid var(--line); }
+  .st-two-pane { overflow-y: auto; padding: 0 28px 28px; max-width: 760px; }
+  .st-two-pane h2.st-ptitle { font-size: 20px; line-height: 28px; margin: 6px 0 12px; }
+  .st-two-nav .st-grp { background: transparent; }
+  .st-two-nav .st-prof { background: transparent; margin-top: 4px; }
+  .st-two-nav .st-nav[data-sel], .st-two-nav .st-prof[data-sel] { background: var(--fill); border-radius: var(--r-ctl); }
+  .st-two-nav .st-nav:hover, .st-two-nav .st-prof:hover { background: var(--hover); }
+  .st-two-nav .st-nsub { display: none; }
+  .st-two-nav .st-prof .st-nsub, .st-two-nav .st-static .st-nsub, .st-two-nav .st-below .st-nsub { display: block; }
+  .st-two-nav .st-nv { display: inline; }
+  .st-two-nav .st-nav + .st-nav::before { display: none; }
+  .st-two-nav .st-foot { justify-content: flex-start; margin-top: 16px; padding-left: 6px; }
+  html[data-platform="android"] .st-two-nav .st-nsub { display: none; }
+  html[data-platform="android"] .st-two-nav :is(.st-below, .st-prof, .st-static) .st-nsub { display: block; }
+  html[data-platform="android"] .st-two-nav .st-nv { display: inline; }
+  html[data-platform="android"] .st-two-nav .st-below .st-nv { display: none; }
+}
+.m-profile { overflow: hidden; }
+.m-profile img { width: 100%; height: 100%; object-fit: cover; display: block; }

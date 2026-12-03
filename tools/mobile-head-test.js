@@ -66,8 +66,8 @@ const seed = {
     await p.screenshot({ path: `${OUT}/${plat}-menu.png` })
     await p.click(".pop-bg", { position: { x: 20, y: 600 } }); await p.waitForTimeout(200)
     t(`${A}: klepnutí mimo nabídku zavře a vrátí aria-expanded`, !(await p.$(".pop.profile")) && await p.evaluate(() => ![...document.querySelectorAll(".m-profile")].some(x => x.getAttribute("aria-expanded") === "true")))
-    await p.click(".m-profile:visible"); await p.waitForSelector(".pop.profile"); await p.click('.pop.profile [data-do=settings]'); await p.waitForSelector(".modal .modal-head", { timeout: 3000 })
-    t(`${A}: Nastavení z nabídky otevře okno nastavení a nabídka se zavře`, /Nastavení/.test(await p.textContent(".modal .modal-head")) && !(await p.$(".pop.profile")))
+    await p.click(".m-profile:visible"); await p.waitForSelector(".pop.profile"); await p.click('.pop.profile [data-do=settings]'); await p.waitForSelector(".settings .st-title", { timeout: 3000 })
+    t(`${A}: Nastavení z nabídky otevře stránku nastavení a nabídka se zavře`, /Nastavení/.test(await p.textContent(".settings .st-title")) && (await p.evaluate(() => location.hash)) === "#/settings" && !(await p.$(".pop.profile")))
     t(`${A}: bez chyb v konzoli`, !errors.length, errors.join(" | "))
     await ctx.close()
   }

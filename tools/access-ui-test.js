@@ -57,7 +57,7 @@ const seed = {
     // ── správce: role, kanál s přístupem, vlákno s vlastním přístupem, mazání ──
     const { ctx, page, errors } = await fresh("uid_me")
     await page.waitForSelector("#panel-rooms .room", { timeout: 8000 })
-    await page.click("#panel-rooms [data-act=settings], .side-me"); await page.waitForSelector("[data-act=manage-roles]", { timeout: 3000 })
+    await page.click("#panel-rooms [data-act=settings], .side-me"); await page.waitForSelector("[data-go=sprava]", { timeout: 3000 }); await page.click("[data-go=sprava]"); await page.waitForSelector("[data-act=manage-roles]", { timeout: 3000 })
     await page.click("[data-act=manage-roles]"); await page.waitForSelector("#role-new")
     t("správa rolí nabídne založení vlastní role", true)
     await page.click("#role-new"); await page.waitForSelector("#r-name")
@@ -88,7 +88,7 @@ const seed = {
     const th = Object.entries(c.rooms).find(([, r]) => r.name === "Tajné vlákno")
     t("vlákno s vlastním přístupem má own, role a zakladatele s výjimkou", th && th[1].own === true && th[1].roles.MEMBER === "r" && th[1].acc.uid_me === "w", JSON.stringify(th && th[1]))
     // role: změna členů se promítne do kanálu
-    await page.click(".side-me"); await page.click("[data-act=manage-roles]"); await page.waitForSelector(`[data-edit="${rid}"]`)
+    await page.click(".side-me"); await page.click("[data-go=sprava]"); await page.click("[data-act=manage-roles]"); await page.waitForSelector(`[data-edit="${rid}"]`)
     await page.click(`[data-edit="${rid}"]`); await page.waitForSelector("#r-name"); await page.uncheck("[data-u=uid_eva]"); await page.click("#r-ok"); await page.waitForTimeout(500)
     c = await tree(page)
     t("po změně členů role se přepočítá přístup v kanálu", !c.rooms[tech[0]].acc.uid_eva && c.rooms[tech[0]].acc.uid_jan === "w")
@@ -101,7 +101,7 @@ const seed = {
     c = await tree(page)
     t("smazání kanálu smaže i jeho vlákna", !c.rooms[tech[0]] && !c.rooms[th[0]])
     // role: smazání
-    await page.click(".side-me"); await page.click("[data-act=manage-roles]"); await page.waitForSelector(`[data-del="${rid}"]`)
+    await page.click(".side-me"); await page.click("[data-go=sprava]"); await page.click("[data-act=manage-roles]"); await page.waitForSelector(`[data-del="${rid}"]`)
     await page.click(`[data-del="${rid}"]`); await page.click("[data-act=confirm-ok]"); await page.waitForTimeout(500)
     c = await tree(page)
     t("smazání role smaže i její členy", !c.roles?.[rid] && !c.roleUsers?.[rid])

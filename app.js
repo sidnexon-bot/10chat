@@ -4,6 +4,7 @@ import * as F from "./firebase.js"
 import * as M from "./media.js"
 import { createFeed } from "./feed.js"
 import { createCall } from "./call.js"
+import { createSettings } from "./settings.js"
 import { embedsHtml, embedOnly, placeholderWidth, esc, $, $$, ic, fmtTime, fmtDay, fmtRel, sameDay, plural, initials, avatarHue, renderText, imageUrls, plainSnippet, debounce, clip, fold } from "./util.js"
 
 const R = p => F.ref(F.db, "chat/" + p)
@@ -52,9 +53,15 @@ const nameOf = uid => memberOfUid(uid)?.name || (S.users[uid] ? S.users[uid].ema
 const firstName = uid => nameOf(uid).split(" ")[0]
 const roleOf = uid => normRole(memberOfUid(uid)?.role)
 const photoOf = uid => {
+  if (uid === S.uid && S.myPhoto !== undefined) return S.myPhoto || S.photos[emailKey(S.email)] || ""
   if (uid === S.uid && S.user?.photoURL) return S.user.photoURL
   const e = S.users[uid]?.email
   return e ? S.photos[emailKey(e)] || "" : ""
+}
+// Výchozí avatar Google (písmeno na barevném pozadí, malé PNG) se za fotku nepovažuje (stejně jako v 10space); při chybě sítě se fotka ponechá
+async function realPhoto(url) {
+  if (!url) return ""
+  try { const b = await (await fetch(url)).blob(); return b.type === "image/png" && b.size < 3000 ? "" : url } catch { return url }
 }
 const isOnline = uid => S.presence[uid]?.on === true
 function avatar(uid, size = "") {
@@ -176,6 +183,7 @@ async function bootstrap(u) {
   S.members = Object.values(membersSnap?.val() || {}).map(m => ({ ...m, email: String(m.email || "").toLowerCase(), role: normRole(m.role) }))
   S.byEmail = Object.fromEntries(S.members.map(m => [m.email, m]))
   S.photos = photosSnap?.val() || {}
+  S.myPhoto = await realPhoto(u.photoURL)
   const mine = meSnap?.val()
   const patch = { email: S.email, seen: F.serverTimestamp() }
   if (!mine?.joinedAt) patch.joinedAt = F.serverTimestamp()
@@ -225,13 +233,24 @@ function listen() {
 // ═══════════════════════════════════════════════════════════════════
 // Směrování: #/místnost/zpráva
 // ═══════════════════════════════════════════════════════════════════
+let prevHash = ""
 function setupRouter() {
-  addEventListener("hashchange", () => route())
+  addEventListener("hashchange", e => { try { prevHash = new URL(e.oldURL).hash } catch { prevHash = "" }; route() })
   matchMedia("(min-width: 769px)").addEventListener?.("change", renderChrome)
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); Feed.markRead(); renderRooms(); updateTitle() } })
 }
 function route(fromRooms) {
   if (!S.ready.rooms) return
+  const sm = location.hash.match(/^#\/settings(?:\/([\w-]+))?\/?$/)
+  if (sm) {
+    if (S.rid) closeRoom()
+    if (Feed.active) Feed.close()
+    S.panel = "rooms"
+    const r = Settings.open(sm[1], prevHash); renderChrome()
+    if (r.changed) Settings.render(true)
+    return
+  }
+  if (Settings.active) Settings.close()
   const fm = location.hash.match(/^#\/feed(?:\/([\w-]+))?(?:\/([\w-]+))?(?:\/([\w-]+))?\/?$/)
   if (fm) { if (S.rid) closeRoom(); S.panel = "rooms"; Feed.open(fm[1], fm[2], fm[3]); renderChrome(); return }
   if (Feed.active) Feed.close()
@@ -613,17 +632,19 @@ function renderTyping() {
 // ═══════════════════════════════════════════════════════════════════
 function renderChrome() {
   const app = $("#app")
-  app.dataset.view = S.rid ? "room" : Feed.active ? "feed" : "list"
+  app.dataset.view = Settings.active ? "settings" : S.rid ? "room" : Feed.active ? "feed" : "list"
   app.dataset.panel = S.panel
   $$(".icon-btn[data-act=quick]").forEach(b => b.innerHTML = ic("search"))
   $$(".icon-btn[data-act=settings]").forEach(b => b.innerHTML = ic("sliders"))
   renderRooms(); renderHead(); renderMessages(false, true); renderComposer(); renderInbox(); renderMembers(); renderTabbar(); renderMe(); updateTitle()
   if (Feed.active) Feed.render()
+  if (Settings.active) Settings.render()
 }
 
 // Hlavička stránek na telefonu jako v ostatních aplikacích 10men: název stránky, pod ním název aplikace a vpravo tlačítko profilu s nabídkou (Nastavení, Odhlášení)
+const profileFace = () => { const url = photoOf(S.uid); return url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('${esc(initials(nameOf(S.uid)))}'))">` : esc(initials(nameOf(S.uid))) }
 const mHead = (title, search = false) => `<header class="m-head"><div class="m-title"><h1>${esc(title)}</h1><div class="m-sub">10<span>chat</span></div></div>
-  <div class="m-btns">${search ? `<button class="icon-btn" data-act="quick" aria-label="Najít kanál nebo vlákno" title="Najít">${ic("search")}</button>` : ""}<button class="m-profile" data-act="profile-menu" aria-label="Profil a nastavení" aria-haspopup="menu" aria-expanded="false">${esc(initials(nameOf(S.uid)))}</button></div></header>`
+  <div class="m-btns">${search ? `<button class="icon-btn" data-act="quick" aria-label="Najít kanál nebo vlákno" title="Najít">${ic("search")}</button>` : ""}<button class="m-profile" data-act="profile-menu" aria-label="Profil a nastavení" aria-haspopup="menu" aria-expanded="false">${profileFace()}</button></div></header>`
 function renderMobileHead() { const el = $("#mh-rooms"); if (el && S.uid) el.innerHTML = mHead("Kanály", true).replace(/^<header class="m-head">|<\/header>$/g, "") }
 function profileMenu(anchor) {
   const root = $("#pop-root"), open = root.classList.contains("on") && root.querySelector(".pop.profile")
@@ -636,7 +657,7 @@ function profileMenu(anchor) {
   root.classList.add("on"); anchor.setAttribute("aria-expanded", "true")
   const pop = $(".pop", root), r = anchor.getBoundingClientRect()
   pop.style.top = (r.bottom + 8) + "px"; pop.style.right = Math.max(8, innerWidth - r.right) + "px"
-  pop.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) { closePop(); setTimeout(() => (b.dataset.do === "logout" ? logout() : settingsDialog()), 100) } })
+  pop.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) { closePop(); setTimeout(() => (b.dataset.do === "logout" ? logout() : setHash("#/settings")), 100) } })
 }
 
 function renderMe() {
@@ -1570,34 +1591,6 @@ function quickDialog() {
   })
 }
 
-// ── Nastavení ───────────────────────────────────────────────────────
-function settingsDialog() {
-  const perm = "Notification" in window ? Notification.permission : "unsupported"
-  const pushOn = devicePushOn()
-  const mutedRooms = Object.keys(S.prefs.muted || {}).filter(r => S.rooms[r] || (r.startsWith("f_") && Feed.akceName(r.slice(2))))
-  const v = globalThis.TEN_VERSION?.version || ""
-  const el = openModal({
-    title: "Nastavení", body: `
-    <div class="who">${avatar(S.uid, "lg")}<div><b>${esc(nameOf(S.uid))}</b><small>${esc(S.email)}</small><small>${esc(ROLE_CS[S.role] || S.role)}</small></div></div>
-    <h3 class="sec2">Vzhled</h3>
-    <div class="seg wide" role="radiogroup" aria-label="Motiv">${[["auto", "Podle zařízení"], ["light", "Světlý"], ["dark", "Tmavý"]].map(([k, l]) => `<button role="radio" aria-checked="${S.themePref === k}" class="${S.themePref === k ? "on" : ""}" data-act="theme" data-t="${k}">${l}</button>`).join("")}</div>
-    <h3 class="sec2">Oznámení</h3>
-    <div class="set-row"><div><b>Oznámení na tomto zařízení</b><small>${perm === "unsupported" ? "Prohlížeč oznámení nepodporuje. Na iPhonu nejdřív přidejte aplikaci na plochu." : perm === "denied" ? "Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu." : "Zmínky, odpovědi a sledovaná vlákna i při zavřené aplikaci."}</small></div>
-      <button class="switch${pushOn ? " on" : ""}" role="switch" aria-checked="${pushOn}" data-act="push-toggle" ${perm === "unsupported" || perm === "denied" ? "disabled" : ""} aria-label="Oznámení na tomto zařízení"><i></i></button></div>
-    ${mutedRooms.length ? `<h3 class="sec2">Ztlumené místnosti</h3>${mutedRooms.map(r => `<div class="set-row"><div><b>${esc(S.rooms[r] ? roomTitle({ ...S.rooms[r] }) : "Feed: " + Feed.akceName(r.slice(2)))}</b></div><button class="btn sm" data-act="unmute" data-rid="${esc(r)}">Zapnout</button></div>`).join("")}` : ""}
-    <h3 class="sec2">Ladění</h3>
-    <div class="set-row"><div><b>Diagnostika rozložení</b><small>Ukáže rozměry plochy a barevné čáry okrajů. Pro hledání chyb zobrazení; pošlete mi snímek obrazovky.</small></div>
-      <button class="switch${lsGet("10chat_debug") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_debug") === "1"}" data-act="debug-toggle" aria-label="Diagnostika rozložení"><i></i></button></div>
-    <div class="set-row"><div><b>Vypnout přepočet okna (zkouška)</b><small>Jen pro hledání chyb: aplikace pak okno po spuštění a po klávesnici nepřepočítává. Po přepnutí se načte znovu.</small></div>
-      <button class="switch${lsGet("10chat_nokick") === "1" ? " on" : ""}" role="switch" aria-checked="${lsGet("10chat_nokick") === "1"}" data-act="nokick-toggle" aria-label="Vypnout přepočet okna"><i></i></button></div>
-    <h3 class="sec2">Další aplikace 10men</h3>
-    <div class="links">${[["10base", "https://app.10men.cz"], ["10space", "https://space.10men.cz"], ["10korun", "https://cash.10men.cz"], ["Marek", "https://marek.10men.cz"]].map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(n)}${ic("external")}</a>`).join("")}</div>
-    ${isMod() ? `<h3 class="sec2">Správa</h3><div class="links"><button class="btn" data-act="new-channel">Nový kanál</button><button class="btn" data-act="manage-roles">Správa rolí</button></div>` : ""}
-    <p class="ver">10chat ${esc(v)}</p>`,
-    actions: `<button class="btn danger" data-act="logout">Odhlásit se</button><button class="btn primary" data-act="close-modal">Hotovo</button>`
-  })
-  return el
-}
 function applyTheme() {
   const dark = S.themePref === "dark" || (S.themePref === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)
   document.documentElement.classList.toggle("dark", dark); document.body.classList.toggle("dark", dark)
@@ -1669,17 +1662,18 @@ function localNotify(n) {
 }
 
 // ── Kontrola nové verze ─────────────────────────────────────────────
+// Vrací číslo nové verze, false (máte nejnovější) nebo null (nepodařilo se zjistit)
+async function newerVersion() {
+  try {
+    const t = await fetch("version.js?" + Date.now(), { cache: "no-store" }).then(r => r.text())
+    const nv = (t.match(/version:\s*"([\d.]+)"/) || [])[1], cv = globalThis.TEN_VERSION?.version
+    if (!nv || !cv) return null
+    const [x, y] = [nv, cv].map(s => s.split(".").map(Number))
+    return x[0] > y[0] || (x[0] === y[0] && (x[1] > y[1] || (x[1] === y[1] && x[2] > y[2]))) ? nv : false
+  } catch { return null }
+}
 function startVersionCheck() {
-  const check = async () => {
-    try {
-      const t = await fetch("version.js?" + Date.now(), { cache: "no-store" }).then(r => r.text())
-      const nv = (t.match(/version:\s*"([\d.]+)"/) || [])[1], cv = globalThis.TEN_VERSION?.version
-      if (nv && cv && nv !== cv) {
-        const [a, b] = [nv, cv].map(x => x.split(".").map(Number))
-        if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) toast(`Je dostupná nová verze ${nv}. Obnovte stránku.`, 8000)
-      }
-    } catch {}
-  }
+  const check = async () => { const nv = await newerVersion(); if (nv) toast(`Je dostupná nová verze ${nv}. Obnovte stránku.`, 8000) }
   setTimeout(check, 20000); setInterval(check, 30 * 60 * 1000)
 }
 
@@ -1695,6 +1689,11 @@ const Feed = createFeed({
   isMod, canWrite: canWriteFeed, isDesktop, isTouch, setHash,
   isFeedMuted: aid => muted(feedMuteKey(aid)), toggleFeedMute: aid => toggleMute(feedMuteKey(aid)),
   rerenderSide: () => { renderRooms(); renderTabbar() }, onAkce: () => Call.akceChanged(), mHead
+})
+
+const Settings = createSettings({
+  S, nameOf, avatar, roomTitle, akceName: id => Feed.akceName(id), devicePushOn, lsGet, isMod, isDesktop,
+  roleLabel: r => ROLE_CS[r] || r, memberOf: e => S.byEmail[e], checkVersion: newerVersion
 })
 
 const Call = createCall({
@@ -1724,7 +1723,7 @@ const ACTIONS = {
   panel: el => { S.panel = S.panel === el.dataset.panel ? "rooms" : el.dataset.panel; renderChrome() },
   "tab-room": el => { S.tab = el.dataset.tab; renderHead(); renderMessages(false, S.tab === "messages") },
   "profile-menu": el => profileMenu(el),
-  quick: quickDialog, settings: settingsDialog, search: searchDialog, pins: pinsDialog,
+  quick: quickDialog, settings: () => setHash("#/settings"), search: searchDialog, pins: pinsDialog,
   "room-menu": el => roomMenu(el),
   "msg-menu": el => { const m = msgOf(el); m && msgMenu(el, m) },
   reply: el => { const m = msgOf(el); m && startReply(m) },
@@ -1765,7 +1764,7 @@ const ACTIONS = {
   lightbox: el => { const u = el.dataset.u; if (!/^https:\/\//.test(u)) return; openModal({ title: el.dataset.n || "Obrázek", kind: "lightbox", body: `<img class="lb-img" src="${esc(u)}" alt="${esc(el.dataset.n || "")}"><p class="lb-act"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Otevřít originál</a></p>` }) },
   theme: el => { S.themePref = el.dataset.t; lsSet("10chat_theme", S.themePref); applyTheme(); $$("[data-act=theme]").forEach(b => { const on = b.dataset.t === S.themePref; b.classList.toggle("on", on); b.setAttribute("aria-checked", on) }) },
   "push-toggle": async el => { const on = el.classList.contains("on"); if (on) await disablePush(); else if (!(await enablePush())) return; el.classList.toggle("on", !on); el.setAttribute("aria-checked", String(!on)) },
-  unmute: el => toggleMute(el.dataset.rid).then(() => { el.closest(".set-row")?.remove() })
+  unmute: el => toggleMute(el.dataset.rid).then(() => Settings.render())
 }
 
 document.addEventListener("click", e => {

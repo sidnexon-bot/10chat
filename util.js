@@ -36,6 +36,7 @@ const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -96,7 +97,8 @@ export const sameDay = (a, b) => startOfDay(a) === startOfDay(b)
 export const plural = (n, one, few, many) => n === 1 ? one : (n >= 2 && n <= 4 ? few : many)
 
 // ── Avatar ────────────────────────────────────────────────────────────
-export const initials = name => String(name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase()
+// iniciály jako v 10base: první písmeno prvního a posledního slova jména
+export const initials = name => String(name || "?").trim().split(/\s+/).filter(Boolean).map(w => w[0]).filter((c, k, a) => k === 0 || k === a.length - 1).join("").toUpperCase() || "?"
 export function avatarHue(key) {
   let h = 0
   for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0

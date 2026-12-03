@@ -14,6 +14,7 @@ Statická aplikace bez sestavování (HTML + ES moduly), hostuje se přes GitHub
 - **Feed**: zeď ke každé akci z databáze (bez zkoušek): příspěvky s přílohami a GIFy, komentáře, odpovědi na komentáře a reakce jako na Facebooku; oznámení o zmínkách a komentářích.
 - **Označování**: `@člen`, `@všichni`, `@1. tenor`, `@správci`…, `#kanál`; zmínky se zvýrazní.
 - **Hovory**: konferenční audio a video hovory až pro 11 členů přímo v kanálu nebo vlákně (LiveKit Cloud), s oznámením o zahájeném hovoru.
+- **Nastavení** jako stránka (rozcestník s profilem, skupinami a podstránkami, na počítači dva sloupce): vzhled, oznámení, ztlumené místnosti, správa kanálů a rolí, osobní údaje, ladění.
 - **Oznámení**: schránka v aplikaci (zmínky, odpovědi, sledovaná vlákna), nepřečtené odznaky, ztlumení místností, Web Push i při zavřené aplikaci.
 - Vzhled podle designových pravidel 10men: Apple a Android na telefonu, Fluent na počítači, světlý i tmavý režim.
 
@@ -35,6 +36,7 @@ Statická aplikace bez sestavování (HTML + ES moduly), hostuje se přes GitHub
 `tools/feedrules.js` ověřuje pravidla Feedu (příspěvky, komentáře, odpovědi, reakce, mazání) a mazání zprávy v kanálu; `tools/feed-ui-test.js` je test Feedu v prohlížeči (42 kontrol, na konci přehraje zápisy proti pravidlům: `RULES=cesta/k/database.rules.json`).
 `tools/rulesim.js` a `tools/rulestest.js` ověřují pravidla databáze simulátorem (zápisy aplikace i útoky); spouštějí se proti zkušební kopii s falešným Firebase.
 
+`tools/settings-ui-test.js` testuje stránku Nastavení (61 kontrol), `tools/splash-test.js` úvodní obrazovku, `tools/viewport-kick-test.js` přepočet okna na iPhonu (WebKit, `NODE_PATH` na Playwright 1.49).
 `tools/mobile-head-test.js` testuje hlavičku stránek a nabídku profilu na telefonu (Apple, Android, tmavý režim, počítač beze změny; 41 kontrol).
 `tools/call-schedule-test.js` testuje serverové plánování hovoru (zápis akce, docházky, kalendáře, Discord, kontroly), `tools/schedule-ui-test.js` formulář, pruh a odkaz v prohlížeči (51 kontrol, včetně obousměrné synchronizace s akcí v 10base).
 `tools/call-ui-test.js` testuje hovory v prohlížeči (96 kontrol, včetně ruky, reakcí, chatu v hovoru, připnutí a záznamů o hovoru v konverzaci): přístup k tokenu proti skutečné funkci `functions/chatCall.js`, klient proti falešnému Firebase a věrné zkratce knihovny LiveKit (`tools/fake-livekit.js`), zápisy proti pravidlům. `tools/callrules.js` ověřuje pravidla hovorů. Skutečný přenos zvuku a obrazu se testuje ručně (dva prohlížeče a skutečný LiveKit).

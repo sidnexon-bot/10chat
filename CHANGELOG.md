@@ -2,6 +2,14 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.16.0 (3. 12. 2026)
+Nastavení jako stránka podle 10base, 10space a 10korun; profilová fotka v kolečkách místo iniciál.
+- **Nastavení je stránka, ne okno** (`settings.js`, adresa `#/settings` a `#/settings/…`). Rozcestník: karta profilu (fotka, jméno, role a hlas), skupiny s barevnými ikonami a šipkami: Přizpůsobit (Vzhled, Oznámení, Ztlumené místnosti), Správa (Kanály a role, jen správce), Účet (Osobní údaje, Ladění), Další aplikace 10men, O aplikaci (verze, Zkontrolovat) a Odhlásit se. Podstránky mají nadpis a tlačítko Zpět; tlačítko Zpět v prohlížeči vrací z podstránky na rozcestník.
+- **Počítač:** kategorie vlevo, obsah vpravo (jako Nastavení ve Windows); seznam kanálů zůstává. **Android:** tonální kolečka s ikonou, hodnota pod názvem, bez dělicích čar. Světlý i tmavý režim.
+- **Zkontrolovat verzi** v Nastavení ukáže „Máte nejnovější verzi“ nebo číslo nové verze.
+- **Profilová kolečka:** v záhlaví stránek na telefonu a v kartě profilu je fotka z Google účtu (výchozí avatar Google s písmenem se za fotku nepovažuje, jako v 10space); bez fotky zůstanou iniciály. Iniciály jsou teď první písmeno prvního a posledního slova jména (JN, ZV), stejně jako v 10base.
+- Test `tools/settings-ui-test.js` (WebKit, 61 kontrol: rozcestník, podstránky, Zpět, počítač, Android, tmavý režim, člen bez práv, fotka a iniciály). Upraveny testy `mobile-head-test` a `access-ui-test` (Nastavení už není okno).
+
 ## 2.15.0 (3. 12. 2026)
 Úvodní obrazovka (splash) jako v 10base.
 - Při spuštění se na pozadí aplikace objeví logo **10chat** (42 px, 700; „10“ v barvě textu, „chat“ v barvě akcentu), plynule naskočí a po načtení odezní. Místo dřívějšího kolečka. Splash vydrží nejméně 0,8 s, aby se animace stihla; vždy se řídí světlým i tmavým režimem a Apple i Android motivem a respektuje omezení pohybu.
