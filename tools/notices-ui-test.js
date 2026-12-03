@@ -12,7 +12,7 @@ const seed = {
   akce: { a1: { name: "Vánoční koncert", date: "2026-12-20", status: "Plánovaná", type: "Koncert" } },
   chat: {
     rooms: { gen: { type: "channel", cid: "gen", name: "Obecné", roles: { MEMBER: true }, order: 1, createdBy: "uid_me", createdAt: now - 1e6, lastAt: now - 6e4, lastBy: "uid_me", count: 1 } },
-    users: { uid_me: { email: "zdenek@10men.cz", joinedAt: now - 1e6, seen: now }, uid_jan: { email: "jan@10men.cz", joinedAt: now - 1e6, seen: now } },
+    users: { uid_me: { email: "zdenek@10men.cz", joinedAt: now - 20 * 36e5, seen: now }, uid_jan: { email: "jan@10men.cz", joinedAt: now - 1e6, seen: now } },
     messages: { gen: { k1: { uid: "uid_me", text: "Ahoj", ts: now - 6e4 } } },
     inbox: { uid_me: { n1: { kind: "mention", from: "uid_jan", rid: "gen", mid: "k1", ts: h(1), s: "Přijdeš na zkoušku?", rn: "Obecné" } } },
     notices: {
@@ -47,8 +47,17 @@ const seed = {
   const items = p => p.evaluate(() => [...document.querySelectorAll("#panel-inbox .inb")].map(e => ({ nt: e.classList.contains("nt"), t: e.querySelector(".nt-h b")?.textContent || "", txt: e.textContent.replace(/\s+/g, " ").trim() })))
   for (const [L, w, hg, plat, mob] of [["iPhone", 393, 852, "ios", true], ["Android", 412, 915, "android", true], ["počítač", 1280, 800, "windows", false]]) {
     const { ctx, page: p, errors } = await open(w, hg, plat, mob)
+    const BADGE = "[data-act=tab][data-tab=inbox] .tb-badge, [data-act=panel][data-panel=inbox] .tb-badge"
+    const b0 = await p.evaluate(sel => document.querySelector(sel)?.textContent || "", BADGE)
+    t(`${L}: odznáček Oznámení před otevřením = 5 nových z 10base + 1 osobní`, b0 === "6", "odznáček " + b0)
     if (mob) await p.click("[data-act=tab][data-tab=inbox]"); else await p.click("[data-act=panel][data-panel=inbox]")
     await p.waitForSelector("#panel-inbox .nt"); await p.waitForTimeout(300)
+    const fresh = await p.evaluate(() => document.querySelectorAll("#panel-inbox .nt.unread").length)
+    t(`${L}: nová oznámení z 10base jsou zvýrazněná (zpětně složená ne)`, fresh === 5, "zvýrazněno " + fresh)
+    await p.waitForTimeout(500)
+    const b1 = await p.evaluate(sel => document.querySelector(sel)?.textContent || "", BADGE)
+    t(`${L}: po otevření záložky se oznámení z 10base započítají jako přečtená (zbývá nejvýš osobní)`, b1 === "1" || (!mob && b1 === ""), "odznáček " + b1)
+    t(`${L}: po přečtení zůstávají zvýrazněná, dokud záložku neopustíte`, (await p.evaluate(() => document.querySelectorAll("#panel-inbox .nt.unread").length)) === 5)
     let it = await items(p)
     t(`${L}: záložka Oznámení ukazuje osobní oznámení i 8 oznámení z 10base`, it.length === 9 && it.filter(x => x.nt).length === 8, `celkem ${it.length}`)
     t(`${L}: nejnovější nahoře (zmínka, docházka, přehled týdne, zrušení)`, !it[0].nt && it[1].t === "Chybí docházka" && it[2].t === "Přehled týdne" && it[3].t === "Akce se ruší", it.slice(0, 4).map(x => x.t || "zmínka").join(" > "))
@@ -74,6 +83,12 @@ const seed = {
     await p.click("#panel-inbox .nt[data-aid]"); await p.waitForTimeout(500)
     t(`${L}: klepnutí na oznámení otevře zeď akce (#/feed/a1)`, (await p.evaluate(() => location.hash)) === "#/feed/a1", await p.evaluate(() => location.hash))
     t(`${L}: bez chyb v konzoli`, !errors.length, errors.join(" | "))
+    await ctx.close()
+  }
+  { // odkaz z push oznámení (#/inbox) otevře záložku Oznámení
+    const { ctx, page: p, errors } = await open(393, 852, "ios", true)
+    await p.evaluate(() => { location.hash = "#/inbox" }); await p.waitForTimeout(600)
+    t("#/inbox otevře záložku Oznámení a nepokouší se otevřít místnost", (await p.evaluate(() => document.querySelector("#app").dataset.panel)) === "inbox" && !errors.length && (await p.$$("#panel-inbox .nt")).length === 8, errors.join(" | "))
     await ctx.close()
   }
   { // tmavý režim + prázdný stav

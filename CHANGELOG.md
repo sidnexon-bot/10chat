@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.19.0 (3. 12. 2026)
+Oznámení z 10base mají odznáčky a push.
+- **Odznáček na záložce Oznámení, na zvonku, v názvu karty a na ikoně aplikace** teď počítá i nová oznámení z 10base (dřív jen zmínky a odpovědi, takže nová oznámení nebyla vidět). Zpětně složená oznámení se nepočítají.
+- Nová oznámení se po otevření záložky označí za přečtená a v seznamu zůstanou zvýrazněná, dokud záložku neopustíte.
+- **Push:** nová funkce `chatNoticePush` pošle při každém novém oznámení z 10base push všem členům s oznámeními na zařízení (hosté ne, zpětně složená ne). Klepnutí otevře záložku Oznámení (`#/inbox`). Funkce se nasazuje zvlášť na serveru.
+
 ## 2.18.0 (3. 12. 2026)
 Do záložky Oznámení chodí i denní připomínky a nedělní přehledy z 10base.
 - **Nové druhy oznámení:** Dnes je akce (noty), Akce bez programu, Docházka na akci (5 dní předem), Chybí docházka (den předem, se jmény), Zítra je akce (přehled), Přehled týdne (neděle). Každý má svou ikonu.

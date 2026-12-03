@@ -111,6 +111,11 @@ const NOTICE_IC = { event_new: "calendar", event_update: "edit", event_cancel: "
 const noticeArr = () => Object.entries(S.notices).map(([id, n]) => ({ id, ...n })).filter(n => n.text).sort((a, b) => (b.ts || 0) - (a.ts || 0))
 const mentionCount = rid => inboxArr().filter(n => !n.read && n.rid === rid && n.kind === "mention").length
 const unreadInbox = () => inboxArr().filter(n => !n.read).length
+// oznámení z 10base nemají příznak přečtení: nepřečtená jsou novější než poslední otevření záložky (reads/{uid}/notices); zpětně složená se nepočítají
+const noticeReadAt = () => S.reads.notices ?? S.users[S.uid]?.joinedAt ?? S.bootTs
+const isFreshNotice = (n, since) => n.src !== "backfill" && (n.ts || 0) > since
+const unreadNotices = () => { const t = noticeReadAt(); return noticeArr().filter(n => isFreshNotice(n, t)).length }
+const unreadAll = () => unreadInbox() + unreadNotices()
 
 // ── Pomocné ─────────────────────────────────────────────────────────
 function toast(msg, ms = 2800) {
@@ -212,7 +217,7 @@ function listen() {
   F.onValue(R("roles"), s => { S.roles = s.val() || {}; if (S.rid) renderChrome() })
   F.onValue(R("roleUsers"), s => { S.roleUsers = s.val() || {} })
   F.onValue(R("users"), s => { S.users = s.val() || {}; renderRooms(); renderMembers(); renderMe(); if (S.rid) renderMessages(true) })
-  F.onValue(R("reads/" + S.uid), s => { S.reads = s.val() || {}; renderRooms(); renderTabbar(); updateTitle() })
+  F.onValue(R("reads/" + S.uid), s => { S.reads = s.val() || {}; renderRooms(); renderTabbar(); renderHead(); updateTitle() })
   F.onValue(R("prefs/" + S.uid), s => { S.prefs = s.val() || {}; renderRooms(); renderHead(); Feed.renderHead() })
   F.onValue(R("follows/" + S.uid), s => { S.follows = s.val() || {}; renderRooms(); renderHead() })
   F.onValue(R("presence"), s => { S.presence = s.val() || {}; renderMembers() })
@@ -231,7 +236,7 @@ function listen() {
     renderInbox(); renderRooms(); renderTabbar(); renderHead(); updateTitle()
     for (const n of inboxArr()) if (!before.has(n.id) && !n.read && (n.ts || 0) >= S.bootTs - 2000 && n.from !== S.uid) localNotify(n)
   })
-  F.onValue(F.query(R("notices"), F.orderByKey(), F.limitToLast(200)), s => { S.notices = s.val() || {}; renderInbox() }, () => { S.notices = {}; renderInbox() })   // bez oprávnění (host) zůstane jen osobní proud
+  F.onValue(F.query(R("notices"), F.orderByKey(), F.limitToLast(200)), s => { S.notices = s.val() || {}; renderInbox(); renderTabbar(); renderHead(); updateTitle() }, () => { S.notices = {}; renderInbox() })   // bez oprávnění (host) zůstane jen osobní proud
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -241,7 +246,7 @@ let prevHash = ""
 function setupRouter() {
   addEventListener("hashchange", e => { try { prevHash = new URL(e.oldURL).hash } catch { prevHash = "" }; route() })
   matchMedia("(min-width: 769px)").addEventListener?.("change", renderChrome)
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); Feed.markRead(); renderRooms(); updateTitle() } })
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); Feed.markRead(); markNotices(); renderRooms(); updateTitle() } })
 }
 function route(fromRooms) {
   if (!S.ready.rooms) return
@@ -258,6 +263,7 @@ function route(fromRooms) {
   const fm = location.hash.match(/^#\/feed(?:\/([\w-]+))?(?:\/([\w-]+))?(?:\/([\w-]+))?\/?$/)
   if (fm) { if (S.rid) closeRoom(); S.panel = "rooms"; Feed.open(fm[1], fm[2], fm[3]); renderChrome(); return }
   if (Feed.active) Feed.close()
+  if (/^#\/inbox\/?$/.test(location.hash)) { if (S.rid) closeRoom(); S.panel = "inbox"; history.replaceState(null, "", "#/"); renderChrome(); return }   // odkaz z push oznámení z 10base
   const cm = location.hash.match(/^#\/call\/([\w-]+)\/?$/)   // odkaz na naplánovaný hovor z 10base
   if (cm) { history.replaceState(null, "", "#/" + cm[1]); if (S.rooms[cm[1]]) Call.joinLink(cm[1]) }
   const [, rid, mid] = location.hash.match(/^#\/([\w-]+)(?:\/([\w-]+))?/) || []
@@ -702,7 +708,7 @@ const isRestricted = ch => ch.own === true || Object.keys(ch.acc || {}).length >
 
 function renderTabbar() {
   const el = $("#tabbar"); if (!el) return
-  const n = unreadInbox()
+  const n = unreadAll()
   const tabs = [["rooms", "chat", "Kanály"], ["feed", "feed", "Feed"], ["inbox", "bell", "Oznámení"], ["members", "users", "Členové"]]
   const nf = Feed.unreadCount(), on = k => k === "feed" ? Feed.active : (S.panel === k && !Feed.active)
   el.innerHTML = tabs.map(([k, i, l]) => `<button class="${on(k) ? "active" : ""}" data-act="tab" data-tab="${k}" ${on(k) ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${k === "inbox" && n ? `<b class="tb-badge">${n > 99 ? "99+" : n}</b>` : ""}${k === "feed" && nf ? `<b class="tb-badge">${nf > 99 ? "99+" : nf}</b>` : ""}</button>`).join("") +
@@ -717,7 +723,7 @@ function renderHead() {
     el.innerHTML = `<div class="head-main"><div class="head-t"><h1>10chat</h1></div></div>`; return
   }
   const parent = room.type === "thread" ? S.rooms[room.cid] : null
-  const nIn = unreadInbox()
+  const nIn = unreadAll()
   const pins = Object.keys(S.pins).length
   const back = `<button class="icon-btn back" data-act="back" aria-label="Zpět">${ic("back")}</button>`
   const title = room.type === "thread"
@@ -1156,16 +1162,25 @@ function onComposerKey(e) {
 }
 
 // ── Oznámení a členové ──────────────────────────────────────────────
-function noticeHtml(n) {
+function noticeHtml(n, fresh) {
   const body = `<span class="nt-ic nt-${esc(n.kind)}">${ic(NOTICE_IC[n.kind] || "bell")}</span><span class="inb-t"><span class="nt-h"><b>${esc(n.title || "Oznámení")}</b><i class="nt-src">10base</i>${n.src === "backfill" ? '<i class="nt-src back" title="Složeno zpětně z dat 10base">zpětně</i>' : ""}</span><span class="nt-text">${renderText(n.text.replace(/^- /gm, "• "), {})}</span><small class="when">${esc([n.by, fmtRel(n.ts)].filter(Boolean).join(" · "))}</small></span>${n.aid ? ic("chevron") : ""}`
-  return n.aid ? `<div class="inb nt" role="button" tabindex="0" data-act="open-ref" data-aid="${esc(n.aid)}">${body}</div>` : `<div class="inb nt">${body}</div>`
+  return n.aid ? `<div class="inb nt${fresh ? " unread" : ""}" role="button" tabindex="0" data-act="open-ref" data-aid="${esc(n.aid)}">${body}</div>` : `<div class="inb nt${fresh ? " unread" : ""}">${body}</div>`
+}
+// otevřená záložka Oznámení označí nová oznámení z 10base za přečtená; v seznamu zůstanou zvýrazněná, dokud záložku neopustíte
+function markNotices() {
+  if (S.panel !== "inbox" || Feed.active || S.rid && !isDesktop() || document.visibilityState !== "visible" || !unreadNotices()) return
+  S.noticeHi = noticeReadAt()
+  F.set(R(`reads/${S.uid}/notices`), F.serverTimestamp()).catch(() => {})
 }
 function renderInbox() {
   const el = $("#panel-inbox"); if (!el) return
+  if (S.panel !== "inbox") S.noticeHi = null
+  markNotices()
+  const hi = S.noticeHi ?? Infinity
   const f = S.inboxFilter, mine = f === "10base" ? [] : inboxArr(), news = f === "me" ? [] : noticeArr()
   const items = [...mine.map(n => ({ ts: n.ts || 0, html: `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-aid="${esc(n.aid || "")}" data-pid="${esc(n.pid || "")}" data-nid="${esc(n.id)}">
       ${avatar(n.from)}<span class="inb-t"><span><b>${esc(nameOf(n.from))}</b> ${esc(NOTIF_KIND[n.kind] || "vám napsal/a")} <em>${esc(n.rn || "")}</em></span><small>${esc(n.s || "")}</small><small class="when">${esc(fmtRel(n.ts))}</small></span>${n.read ? "" : '<span class="dot"></span>'}</button>` })),
-    ...news.map(n => ({ ts: n.ts || 0, html: noticeHtml(n) }))].sort((a, b) => b.ts - a.ts)
+    ...news.map(n => ({ ts: n.ts || 0, html: noticeHtml(n, isFreshNotice(n, hi)) }))].sort((a, b) => b.ts - a.ts)
   const FILTERS = [["all", "Vše"], ["me", "Pro mě"], ["10base", "10base"]]
   el.innerHTML = mHead("Oznámení") + `<header class="panel-head"><h2>Oznámení</h2>${mine.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>
     <div class="seg wide inbox-seg" role="radiogroup" aria-label="Zobrazit">${FILTERS.map(([k, l]) => `<button role="radio" aria-checked="${f === k}" class="${f === k ? "on" : ""}" data-act="inbox-filter" data-f="${k}">${l}</button>`).join("")}</div>` +
@@ -1184,7 +1199,7 @@ function renderMembers() {
 }
 
 function updateTitle() {
-  const n = unreadInbox()
+  const n = unreadAll()
   const un = roomsArr().filter(unreadRoom).length
   document.title = (n ? `(${n}) ` : (un ? "• " : "")) + "10chat"
   if (navigator.setAppBadge) { n ? navigator.setAppBadge(n).catch(() => {}) : navigator.clearAppBadge?.().catch(() => {}) }
