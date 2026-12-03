@@ -107,7 +107,7 @@ const unreadRoom = r => !muted(r.id) && (r.lastAt || 0) > readOf(r.id) && r.last
 // oznámení o hovoru platí, jen dokud hovor běží (potom už nemá smysl a nezvyšuje počet nepřečtených)
 const inboxArr = () => Object.entries(S.inbox).map(([id, n]) => ({ id, ...n })).filter(n => n.kind !== "call" || Call.live(n.rid)).sort((a, b) => (b.ts || 0) - (a.ts || 0))
 // oznámení z 10base (zprávy, které 10base posílá do Discordu; ukládá je server do /chat/notices)
-const NOTICE_IC = { event_new: "calendar", event_update: "edit", event_cancel: "close", program: "file", recurring: "threads", transport: "car", info: "bell" }
+const NOTICE_IC = { event_new: "calendar", event_update: "edit", event_cancel: "close", program: "file", recurring: "threads", transport: "car", reminder_today: "calendar", reminder_tomorrow: "calendar", reminder_program: "file", reminder_attendance: "check", reminder_missing: "bell", weekly: "feed", info: "bell" }
 const noticeArr = () => Object.entries(S.notices).map(([id, n]) => ({ id, ...n })).filter(n => n.text).sort((a, b) => (b.ts || 0) - (a.ts || 0))
 const mentionCount = rid => inboxArr().filter(n => !n.read && n.rid === rid && n.kind === "mention").length
 const unreadInbox = () => inboxArr().filter(n => !n.read).length

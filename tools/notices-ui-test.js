@@ -21,6 +21,8 @@ const seed = {
       n3: { ts: h(3), kind: "transport", title: "Doprava", text: "**Jan Novák** bere na akci **Koncert** (20. prosince 2026) auto, 3 volná místa.", src: "10base", by: "Jan Novák" },
       n4: { ts: h(2), kind: "event_cancel", title: "Akce se ruší", text: "- **Zkouška**\n- **Kdy:** 16. prosince 2026\n\nAkce byla zrušena.", src: "10base", by: "Zdeněk Včelařík" },
       n5: { ts: h(40), kind: "program", title: "Program doplněn", text: "- **Vánoční koncert**\n\nPodívej se, co budeme zpívat. 🎵", src: "backfill", aid: "a1" },
+      n7: { ts: h(1.5), kind: "weekly", title: "Přehled týdne", text: "**Zkouška**\n📅 Pondělí 7. prosince\n🕓 18:45 - 21:00\n📍 Sál\n\n**Program:**\n1. Píseň", src: "10base" },
+      n8: { ts: h(1.4), kind: "reminder_missing", title: "Chybí docházka", text: "Zítra je **Zkouška**!\n\n@Karel Novák @Jan Dvořák ještě jste nevyplnili docházku.", src: "10base" },
       n6: { ts: h(60), kind: "recurring", title: "Opakující se akce", text: "**Nové opakující se akce: Zkouška**\nVytvořeno 42 akcí", src: "backfill" }
     }
   }
@@ -48,17 +50,19 @@ const seed = {
     if (mob) await p.click("[data-act=tab][data-tab=inbox]"); else await p.click("[data-act=panel][data-panel=inbox]")
     await p.waitForSelector("#panel-inbox .nt"); await p.waitForTimeout(300)
     let it = await items(p)
-    t(`${L}: záložka Oznámení ukazuje osobní oznámení i 6 oznámení z 10base`, it.length === 7 && it.filter(x => x.nt).length === 6, `celkem ${it.length}`)
-    t(`${L}: nejnovější nahoře (zmínka, zrušení, doprava, změna)`, !it[0].nt && it[1].t === "Akce se ruší" && it[2].t === "Doprava" && it[3].t === "Změna akce", it.slice(0, 4).map(x => x.t || "zmínka").join(" > "))
-    const d = await p.evaluate(() => { const c = document.querySelector("#panel-inbox .nt:nth-child(4)"); return { strong: !!c.querySelector("strong"), s: !!c.querySelector("s"), br: !!c.querySelector("br"), ping: /<@|@everyone/.test(document.querySelector("#panel-inbox").innerHTML), src: c.querySelector(".nt-src")?.textContent, by: c.querySelector(".when")?.textContent } })
+    t(`${L}: záložka Oznámení ukazuje osobní oznámení i 8 oznámení z 10base`, it.length === 9 && it.filter(x => x.nt).length === 8, `celkem ${it.length}`)
+    t(`${L}: nejnovější nahoře (zmínka, docházka, přehled týdne, zrušení)`, !it[0].nt && it[1].t === "Chybí docházka" && it[2].t === "Přehled týdne" && it[3].t === "Akce se ruší", it.slice(0, 4).map(x => x.t || "zmínka").join(" > "))
+    const d = await p.evaluate(() => { const c = document.querySelector("#panel-inbox .nt:nth-child(6)"); return { strong: !!c.querySelector("strong"), s: !!c.querySelector("s"), br: !!c.querySelector("br"), ping: /<@|@everyone/.test(document.querySelector("#panel-inbox").innerHTML), src: c.querySelector(".nt-src")?.textContent, by: c.querySelector(".when")?.textContent } })
     t(`${L}: text z Discordu se vykreslí (tučné, přeškrtnuté, řádky), bez pingu`, d.strong && d.s && d.br && !d.ping, JSON.stringify(d))
     t(`${L}: štítek 10base a u zpětně složených „zpětně“`, d.src === "10base" && (await p.evaluate(() => [...document.querySelectorAll("#panel-inbox .nt-src.back")].length)) === 3 && /Jan Novák/.test(d.by))
     const g = await p.evaluate(() => { const i = document.querySelector("#panel-inbox .nt-ic"), b = i.getBoundingClientRect(), pn = document.querySelector("#panel-inbox"); return { ic: Math.round(b.width) + "×" + Math.round(b.height), svg: !!i.querySelector("svg path, svg rect, svg circle"), over: pn.scrollWidth - pn.clientWidth } })
     t(`${L}: ikona druhu je kolečko 36 px s kresbou, nic nepřetéká`, g.ic === "36×36" && g.svg && g.over <= 0, JSON.stringify(g))
+    const noIc = await p.evaluate(() => [...document.querySelectorAll("#panel-inbox .nt-ic")].filter(e => !e.querySelector("svg path, svg rect, svg circle")).length)
+    t(`${L}: každý druh oznámení má ikonu`, noIc === 0, "bez ikony: " + noIc)
     await p.screenshot({ path: `${OUT}/${plat}-all.png` })
     // filtry
     await p.click("[data-act=inbox-filter][data-f='10base']"); await p.waitForTimeout(150)
-    it = await items(p); t(`${L}: filtr 10base ukáže jen oznámení z 10base`, it.length === 6 && it.every(x => x.nt))
+    it = await items(p); t(`${L}: filtr 10base ukáže jen oznámení z 10base`, it.length === 8 && it.every(x => x.nt))
     await p.click("[data-act=inbox-filter][data-f='me']"); await p.waitForTimeout(150)
     it = await items(p); t(`${L}: filtr Pro mě ukáže jen osobní oznámení`, it.length === 1 && !it[0].nt)
     await p.click("[data-act=inbox-filter][data-f='all']"); await p.waitForTimeout(150)

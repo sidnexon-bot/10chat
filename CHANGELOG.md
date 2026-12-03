@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.18.0 (3. 12. 2026)
+Do záložky Oznámení chodí i denní připomínky a nedělní přehledy z 10base.
+- **Nové druhy oznámení:** Dnes je akce (noty), Akce bez programu, Docházka na akci (5 dní předem), Chybí docházka (den předem, se jmény), Zítra je akce (přehled), Přehled týdne (neděle). Každý má svou ikonu.
+- Tyto zprávy posílá denní úloha GitHub Actions v 10base přímo na Discord; upravený `.github/scripts/notify.js` je zapisuje i do `/chat/notices` (zápis nikdy neblokuje Discord). Zmínky `<@id>` se v 10chat nahradí jménem člena, ping role se odstraní.
+- Zpětně složeno 6 připomínek a přehledů za 27. 11.–3. 12. (štítek „zpětně“; seznam těch, kdo nevyplnili docházku, se zpětně složit nedá).
+
 ## 2.17.0 (3. 12. 2026)
 Oznámení z 10base v záložce Oznámení.
 - **Co 10base posílá do Discordu, to teď chodí i do 10chat:** nová akce, změna akce, zrušení akce, doplněný program, nové opakující se akce a doprava (kdo bere auto, kdo s kým pojede). Server (`sendNotify`) zprávu ukládá do `/chat/notices`; ping role a `@everyone` se odstraní, text zůstává (tučné, přeškrtnuté, odrážky).
