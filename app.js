@@ -121,8 +121,13 @@ const show = (el, on) => el.classList.toggle("hidden", !on)
 // ═══════════════════════════════════════════════════════════════════
 // Přihlášení (stejný Firebase Auth jako 10base, 10space, 10korun, Marek)
 // ═══════════════════════════════════════════════════════════════════
+// Úvodní obrazovka (splash) zůstane aspoň 0,8 s, aby se logo stihlo objevit, a pak odezní
 function showScreen(name) {
-  for (const id of ["boot", "login", "denied", "app"]) show($("#" + id), id === name)
+  for (const id of ["login", "denied", "app"]) show($("#" + id), id === name)
+  const boot = $("#boot")
+  if (name !== "boot" && !boot.classList.contains("hidden") && !boot.classList.contains("out")) {
+    setTimeout(() => { boot.classList.add("out"); setTimeout(() => boot.classList.add("hidden"), 420) }, Math.max(0, 800 - performance.now()))
+  } else if (name === "boot") { boot.classList.remove("out", "hidden") }
 }
 
 async function login() {

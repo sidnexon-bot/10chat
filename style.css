@@ -101,7 +101,13 @@ a { color: var(--accent); }
 }
 
 /* ── Spinner, přihlášení ───────────────────────────────────────────── */
-.boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 50; }
+/* Úvodní obrazovka (splash) jako v 10base: logo se plynule objeví a po načtení obrazovka odezní */
+.boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 50; transition: opacity .4s ease; }
+.boot.out { opacity: 0; pointer-events: none; }
+.splash-logo { font-size: 42px; line-height: 48px; font-weight: 700; letter-spacing: -.02em; color: var(--text); opacity: 0; transform: translateY(12px); animation: splash-in .5s ease .2s forwards; }
+.splash-logo span { color: var(--accent); }
+@keyframes splash-in { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .boot { transition: none; } .splash-logo { animation: none; opacity: 1; transform: none; } }
 .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--fill-2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 .spinner.sm { width: 20px; height: 20px; border-width: 2px; margin: 16px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }

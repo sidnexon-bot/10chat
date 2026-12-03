@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.15.0 (3. 12. 2026)
+Úvodní obrazovka (splash) jako v 10base.
+- Při spuštění se na pozadí aplikace objeví logo **10chat** (42 px, 700; „10“ v barvě textu, „chat“ v barvě akcentu), plynule naskočí a po načtení odezní. Místo dřívějšího kolečka. Splash vydrží nejméně 0,8 s, aby se animace stihla; vždy se řídí světlým i tmavým režimem a Apple i Android motivem a respektuje omezení pohybu.
+- Odezní i při přihlašovací obrazovce a obrazovce „Zatím nejste člen“.
+- Test `tools/splash-test.js` (WebKit, 22 kontrol: tři motivy, počítač, přihlášení, minimální doba, snímky).
+
 ## 2.14.14 (2. 12. 2026)
 Přepočet okna na iPhonu jen po klávesnici a po návratu do aplikace, ne po spuštění.
 - **Měření na iPhonu:** po spuštění si iOS zkrácené okno srovná samo (zkráceno 456..1561 ms, bez přepočtu). Po klávesnici se bez přepočtu okno nesrovná a pod polem pro zprávu zůstane mezera. Přepočet tedy po klávesnici potřebujeme, po spuštění ne.
