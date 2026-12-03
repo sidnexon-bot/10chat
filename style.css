@@ -362,6 +362,17 @@ html[data-platform="android"] .tabbar button.active .ic { background: var(--fill
 .inb-t em { font-style: normal; color: var(--muted); white-space: nowrap; }
 .inb-t small, .p-t small { color: var(--muted); font-size: var(--small); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inb-t .when { font-size: 12px; }
+.inbox-seg { margin: 2px 12px 10px; width: calc(100% - 24px); }
+.nt { align-items: flex-start; }
+.nt[role=button] { cursor: pointer; }
+.nt-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.nt-ic .ic { width: 18px; height: 18px; }
+.nt-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nt-src { font-style: normal; font-size: 11px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: var(--r-badge); background: var(--fill); color: var(--muted); }
+.nt-src.back { background: transparent; box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; }
+.nt-text { margin-top: 2px; color: var(--text); font-size: var(--small); line-height: 18px; overflow-wrap: anywhere; }
+.nt-text strong { font-weight: 600; }
+.nt-text s { color: var(--muted); }
 .person.off { opacity: .55; cursor: default; }
 .p-t b { font-weight: 600; }
 

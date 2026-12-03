@@ -2,6 +2,14 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.17.0 (3. 12. 2026)
+Oznámení z 10base v záložce Oznámení.
+- **Co 10base posílá do Discordu, to teď chodí i do 10chat:** nová akce, změna akce, zrušení akce, doplněný program, nové opakující se akce a doprava (kdo bere auto, kdo s kým pojede). Server (`sendNotify`) zprávu ukládá do `/chat/notices`; ping role a `@everyone` se odstraní, text zůstává (tučné, přeškrtnuté, odrážky).
+- **Záložka Oznámení** míchá osobní oznámení (zmínky, odpovědi) a oznámení z 10base podle času, s filtrem **Vše / Pro mě / 10base**. Každé má kolečko s ikonou podle druhu, štítek 10base a autora; oznámení se zpětně složenými daty mají štítek „zpětně“ a vedou na zeď akce.
+- **Zpětné doplnění:** Discord zprávy se nikde neukládaly, proto skript `backfill-chat-notices.js` složil z dat 10base zprávy o vzniku akcí, opakujících se akcí a doplnění programu (čas z ID akce a položek programu). Změny, zrušení a doprava z minulosti se složit nedají.
+- **Pravidla:** `/chat/notices` čtou členové kromě hostů, zapisuje jen server (`tools/gen-rules.js`, `tools/accessrules.js`).
+- Test `tools/notices-ui-test.js` (35 kontrol); `tools/schedule-ui-test.js` už nezávisí na denní době.
+
 ## 2.16.1 (3. 12. 2026)
 Opravy nalezené při diagnostice.
 - **Nastavení, Vzhled:** volby Motivu (Podle zařízení / Světlý / Tmavý) ležely pod sebou v pilulce vysoké 100 px; pravidlo `.set-row > div` převracelo do sloupce i přepínač. Teď jsou vedle sebe v jedné liště (36 px). Nová kontrola v `tools/settings-ui-test.js` (64 kontrol).

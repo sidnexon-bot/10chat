@@ -60,7 +60,7 @@ const seed = {
     // podstránka Vzhled
     await p.click("[data-go=vzhled]"); await p.waitForSelector("h2.st-ptitle"); await p.waitForTimeout(400)
     t(`${L}: podstránka Vzhled má adresu #/settings/vzhled, nadpis a tlačítko Nastavení`, (await hash(p)) === "#/settings/vzhled" && (await p.textContent("h2.st-ptitle")) === "Vzhled" && /Nastavení/.test(await p.textContent(".st-back")))
-    const segRow = await p.evaluate(() => { const bs = [...document.querySelectorAll(".seg.wide button")].map(b => b.getBoundingClientRect()), s = document.querySelector(".seg.wide").getBoundingClientRect(); return { n: bs.length, sameRow: bs.every(b => Math.abs(b.top - bs[0].top) < 1), h: Math.round(s.height) } })
+    const segRow = await p.evaluate(() => { const bs = [...document.querySelectorAll("#settings .seg.wide button")].map(b => b.getBoundingClientRect()), s = document.querySelector("#settings .seg.wide").getBoundingClientRect(); return { n: bs.length, sameRow: bs.every(b => Math.abs(b.top - bs[0].top) < 1), h: Math.round(s.height) } })
     t(`${L}: volby Motivu leží vedle sebe v jedné řadě (ne pod sebou)`, segRow.n === 3 && segRow.sameRow && segRow.h <= 44, JSON.stringify(segRow))
     await p.click("[data-act=theme][data-t=dark]"); await p.waitForTimeout(250)
     t(`${L}: přepnutí na tmavý motiv platí hned`, await p.evaluate(() => document.documentElement.classList.contains("dark") && document.querySelector("[data-act=theme][data-t=dark]").classList.contains("on")))

@@ -98,4 +98,12 @@ ok("člen nečte potvrzení v kanálu, kam nevidí", authorize(rules, root, { ui
 t("člen zapíše pointer doručení", "me", { op: "set", path: "chat/delivered/ch1/me", value: SV }, true)
 t("pointer pod cizím jménem", "me", { op: "set", path: "chat/delivered/ch1/jan", value: SV }, false)
 t("pointer v kanálu, kam nevidí", "me", { op: "set", path: "chat/delivered/ch2/me", value: SV }, false)
+// oznámení z 10base: čtou členové kromě hostů, nikdo z klienta nezapisuje
+const nr = uid => authorize(rules, root, { uid, token: { email: em[uid] } }, "chat/notices", null, "read")
+ok("člen čte oznámení z 10base", nr("me"), true)
+ok("správce čte oznámení z 10base", nr("adm"), true)
+ok("host oznámení z 10base nečte", nr("host"), false)
+ok("nepřihlášený oznámení z 10base nečte", authorize(rules, root, null, "chat/notices", null, "read"), false)
+for (const u of ["me", "adm"]) t(`${u} oznámení nezapíše (jen server)`, u, { op: "set", path: "chat/notices/n1", value: { ts: SV, kind: "info", title: "x", text: "x", src: "10base" } }, false)
+t("člen nesmaže oznámení", "me", { op: "set", path: "chat/notices/n1", value: null }, false, { ...root, chat: { ...root.chat, notices: { n1: { ts: 1, kind: "info", title: "x", text: "x", src: "10base" } } } })
 console.log(fails ? `\n${fails} selhalo` : "\nVše v pořádku"); process.exit(fails ? 1 : 0)

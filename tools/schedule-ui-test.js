@@ -197,9 +197,9 @@ const dbOf = tree => {
   const prev = await bs.page.evaluate(() => ({ name: document.querySelector("#cs-name").value, start: document.querySelector("#cs-start").value }))
   t("formulář úpravy bere aktuální hodnoty z akce v 10base, ne starý plán", prev.name === "Změna ve 10base" && prev.start === hm(inH(1)), JSON.stringify(prev))
   t("formulář propsaného plánu říká, že změna půjde i do 10base", /10base/.test(await bs.page.textContent(".call-sch-hint")))
-  await bs.page.fill("#cs-name", "Z 10chat do 10base"); await bs.page.fill("#cs-date", ymd(inH(30))); await bs.page.fill("#cs-start", "09:15"); await bs.page.fill("#cs-end", "10:00"); await bs.page.click("#cs-ok"); await bs.page.waitForTimeout(600)
+  await bs.page.fill("#cs-name", "Z 10chat do 10base"); await bs.page.fill("#cs-date", ymd(inH(50))); await bs.page.fill("#cs-start", "09:15"); await bs.page.fill("#cs-end", "10:00"); await bs.page.click("#cs-ok"); await bs.page.waitForTimeout(600)
   const sv = reqs.at(-1).server
-  t("úprava v 10chat změní akci v 10base (název, den, čas) a zařadí aktualizaci do kalendáře", sv.akce.ak1.name === "Z 10chat do 10base" && sv.akce.ak1.date === ymd(inH(30)) && sv.akce.ak1.start === "09:15" && sv.akce.ak1.end === "10:00" && Object.values(sv.calendar_sync_queue || {}).some(x => x.action === "update" && x.event_id === "ak1"))
+  t("úprava v 10chat změní akci v 10base (název, den, čas) a zařadí aktualizaci do kalendáře", sv.akce.ak1.name === "Z 10chat do 10base" && sv.akce.ak1.date === ymd(inH(50)) && sv.akce.ak1.start === "09:15" && sv.akce.ak1.end === "10:00" && Object.values(sv.calendar_sync_queue || {}).some(x => x.action === "update" && x.event_id === "ak1"))
   t("akce ve 10base zůstala propojená s hovorem", sv.akce.ak1.call_url === undefined || sv.akce.ak1.chat_rid === "gen")
   t("a pruh (za víc než 24 hodin) se schová, protože hovor je později", !(await bs.page.$(".call-banner.sched")))
   await bs.page.evaluate(([d, s]) => { __remote("akce/ak1/date", d); __remote("akce/ak1/start", s) }, [ymd(inH(2)), hm(inH(2))]); await bs.page.waitForTimeout(200)

@@ -360,6 +360,11 @@ const chat = {
       }
     }
   },
+  // oznámení z 10base (zprávy do Discordu, viz functions/chatNotices.js): čtou členové kromě hostů, zapisuje jen server
+  notices: {
+    ".read": `${M} && ${ROLE} !== 'GUEST'`,
+    ".write": false
+  },
   push: {
     $uid: {
       ".read": false,

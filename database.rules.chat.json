@@ -767,6 +767,10 @@
           }
         }
       },
+      "notices": {
+        ".read": "auth != null && root.child('membersByUid').child(auth.uid).exists() && root.child('rolesByUid').child(auth.uid).val() !== 'GUEST'",
+        ".write": false
+      },
       "push": {
         "$uid": {
           ".read": false,

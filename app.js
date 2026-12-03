@@ -31,7 +31,7 @@ const MORE_EMOJI = ["😀", "😅", "😍", "🤔", "😢", "😮", "😡", "�
 // ── Stav ────────────────────────────────────────────────────────────
 const S = {
   user: null, uid: null, email: "", roleRaw: "MEMBER", role: "MEMBER",
-  members: [], byEmail: {}, photos: {}, users: {}, rooms: {}, roles: {}, roleUsers: {}, receipts: {}, dlvPtr: {}, dlvSent: {}, reads: {}, inbox: {}, prefs: {}, follows: {}, presence: {},
+  members: [], byEmail: {}, photos: {}, users: {}, rooms: {}, roles: {}, roleUsers: {}, receipts: {}, dlvPtr: {}, dlvSent: {}, reads: {}, inbox: {}, notices: {}, inboxFilter: "all", prefs: {}, follows: {}, presence: {},
   ready: { rooms: false }, panel: "rooms", rid: null, jump: null, tab: "messages",
   msgs: new Map(), reactions: {}, pins: {}, typing: {}, followers: {}, hasMore: false, oldest: null,
   replyTo: null, editing: null, lastReadOpen: 0, draft: {}, labels: new Map(), bootTs: Date.now(), newBelow: 0,
@@ -106,6 +106,9 @@ const readOf = rid => S.reads[rid] ?? S.users[S.uid]?.joinedAt ?? S.bootTs
 const unreadRoom = r => !muted(r.id) && (r.lastAt || 0) > readOf(r.id) && r.lastBy !== S.uid && !(S.rid === r.id && document.visibilityState === "visible")
 // oznámení o hovoru platí, jen dokud hovor běží (potom už nemá smysl a nezvyšuje počet nepřečtených)
 const inboxArr = () => Object.entries(S.inbox).map(([id, n]) => ({ id, ...n })).filter(n => n.kind !== "call" || Call.live(n.rid)).sort((a, b) => (b.ts || 0) - (a.ts || 0))
+// oznámení z 10base (zprávy, které 10base posílá do Discordu; ukládá je server do /chat/notices)
+const NOTICE_IC = { event_new: "calendar", event_update: "edit", event_cancel: "close", program: "file", recurring: "threads", transport: "car", info: "bell" }
+const noticeArr = () => Object.entries(S.notices).map(([id, n]) => ({ id, ...n })).filter(n => n.text).sort((a, b) => (b.ts || 0) - (a.ts || 0))
 const mentionCount = rid => inboxArr().filter(n => !n.read && n.rid === rid && n.kind === "mention").length
 const unreadInbox = () => inboxArr().filter(n => !n.read).length
 
@@ -228,6 +231,7 @@ function listen() {
     renderInbox(); renderRooms(); renderTabbar(); renderHead(); updateTitle()
     for (const n of inboxArr()) if (!before.has(n.id) && !n.read && (n.ts || 0) >= S.bootTs - 2000 && n.from !== S.uid) localNotify(n)
   })
+  F.onValue(F.query(R("notices"), F.orderByKey(), F.limitToLast(200)), s => { S.notices = s.val() || {}; renderInbox() }, () => { S.notices = {}; renderInbox() })   // bez oprávnění (host) zůstane jen osobní proud
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1152,14 +1156,21 @@ function onComposerKey(e) {
 }
 
 // ── Oznámení a členové ──────────────────────────────────────────────
+function noticeHtml(n) {
+  const body = `<span class="nt-ic nt-${esc(n.kind)}">${ic(NOTICE_IC[n.kind] || "bell")}</span><span class="inb-t"><span class="nt-h"><b>${esc(n.title || "Oznámení")}</b><i class="nt-src">10base</i>${n.src === "backfill" ? '<i class="nt-src back" title="Složeno zpětně z dat 10base">zpětně</i>' : ""}</span><span class="nt-text">${renderText(n.text.replace(/^- /gm, "• "), {})}</span><small class="when">${esc([n.by, fmtRel(n.ts)].filter(Boolean).join(" · "))}</small></span>${n.aid ? ic("chevron") : ""}`
+  return n.aid ? `<div class="inb nt" role="button" tabindex="0" data-act="open-ref" data-aid="${esc(n.aid)}">${body}</div>` : `<div class="inb nt">${body}</div>`
+}
 function renderInbox() {
   const el = $("#panel-inbox"); if (!el) return
-  const items = inboxArr()
-  const KIND = NOTIF_KIND
-  el.innerHTML = mHead("Oznámení") + `<header class="panel-head"><h2>Oznámení</h2>${items.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>` +
-    (items.length ? `<div class="inbox">${items.map(n => `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-aid="${esc(n.aid || "")}" data-pid="${esc(n.pid || "")}" data-nid="${esc(n.id)}">
-      ${avatar(n.from)}<span class="inb-t"><span><b>${esc(nameOf(n.from))}</b> ${esc(KIND[n.kind] || "vám napsal/a")} <em>${esc(n.rn || "")}</em></span><small>${esc(n.s || "")}</small><small class="when">${esc(fmtRel(n.ts))}</small></span>${n.read ? "" : '<span class="dot"></span>'}</button>`).join("")}</div>`
-      : emptyState("Žádná oznámení", "Tady uvidíte zmínky, odpovědi na vaše zprávy a novinky ve sledovaných vláknech."))
+  const f = S.inboxFilter, mine = f === "10base" ? [] : inboxArr(), news = f === "me" ? [] : noticeArr()
+  const items = [...mine.map(n => ({ ts: n.ts || 0, html: `<button class="inb${n.read ? "" : " unread"}" data-act="open-ref" data-rid="${esc(n.rid)}" data-mid="${esc(n.mid || "")}" data-aid="${esc(n.aid || "")}" data-pid="${esc(n.pid || "")}" data-nid="${esc(n.id)}">
+      ${avatar(n.from)}<span class="inb-t"><span><b>${esc(nameOf(n.from))}</b> ${esc(NOTIF_KIND[n.kind] || "vám napsal/a")} <em>${esc(n.rn || "")}</em></span><small>${esc(n.s || "")}</small><small class="when">${esc(fmtRel(n.ts))}</small></span>${n.read ? "" : '<span class="dot"></span>'}</button>` })),
+    ...news.map(n => ({ ts: n.ts || 0, html: noticeHtml(n) }))].sort((a, b) => b.ts - a.ts)
+  const FILTERS = [["all", "Vše"], ["me", "Pro mě"], ["10base", "10base"]]
+  el.innerHTML = mHead("Oznámení") + `<header class="panel-head"><h2>Oznámení</h2>${mine.some(n => !n.read) ? `<button class="btn sm" data-act="read-all">Označit vše jako přečtené</button>` : ""}</header>
+    <div class="seg wide inbox-seg" role="radiogroup" aria-label="Zobrazit">${FILTERS.map(([k, l]) => `<button role="radio" aria-checked="${f === k}" class="${f === k ? "on" : ""}" data-act="inbox-filter" data-f="${k}">${l}</button>`).join("")}</div>` +
+    (items.length ? `<div class="inbox">${items.map(x => x.html).join("")}</div>`
+      : emptyState("Žádná oznámení", f === "10base" ? "Tady uvidíte, co 10base oznamuje: nové akce, změny, zrušení, doplněný program a dopravu." : "Tady uvidíte zmínky, odpovědi na vaše zprávy a novinky ve sledovaných vláknech."))
 }
 
 function renderMembers() {
@@ -1751,6 +1762,7 @@ const ACTIONS = {
   "cancel-banner": () => { if (S.editing) cancelEdit(); else { S.replyTo = null; renderComposer(true) } },
   reopen: () => setArchived(S.rid, false),
   profile: el => profileDialog(el.dataset.uid),
+  "inbox-filter": el => { S.inboxFilter = el.dataset.f; renderInbox() },
   "read-all": () => { const upd = {}; inboxArr().forEach(n => { if (!n.read) upd[`inbox/${S.uid}/${n.id}/read`] = true }); F.update(R(""), upd).catch(fail) },
   "ac-pick": el => pickAc(+el.dataset.i),
   attach: () => { const f = $("#file-in"); if (f) { M.clearCapture(f); f.click() } },
@@ -1782,6 +1794,7 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (S.ready.all) quickDialog(); return }
   if (e.key === "Escape") { if ($("#pop-root").classList.contains("on")) return closePop(); if (modalStack.length) return closeModal() }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".nt[role=button]")) { e.preventDefault(); e.target.click(); return }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".mention[data-uid]")) { e.preventDefault(); profileDialog(e.target.dataset.uid) }
 })
 $("#list").addEventListener("scroll", () => { pinned = atBottom(); if (pinned) { S.newBelow = 0; markRead() } renderJump() }, { passive: true })

@@ -53,6 +53,7 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
   feed: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M7 13.5h6M7 16.5h9"/>',
+  car: '<path d="M5 17H3v-4l2-6h14l2 6v4h-2"/><path d="M3 13h18M8 17h8"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
   thumb: '<path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/><path d="m7 11 4-8a2.5 2.5 0 0 1 2.5 2.7L13 9h5.3a2 2 0 0 1 2 2.4l-1.3 7A2 2 0 0 1 17 20H7"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
