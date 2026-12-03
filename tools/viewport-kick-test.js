@@ -45,31 +45,29 @@ const seed = {
   const st = p => p.evaluate(() => ({ short: document.documentElement.classList.contains("vp-short"), kick: window.__kick || 0, meta: document.querySelector('meta[name="viewport"]').getAttribute("content"), log: window.__metaLog.slice(), ih: innerHeight }))
   const ORIG = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
 
-  // 1) zkrácené okno (793 místo 852): rozpozná se, zkusí se čtyři přepočty, meta viewport se vždy vrátí
+  // 1) zkrácené okno (793 místo 852) po spuštění: rozpozná se, ale nepřepočítává se
   let { ctx, page: p, errors } = await open(true, 793)
   await p.waitForTimeout(2600)
   let s = await st(p)
   t("zkrácené okno: rozpoznáno (vp-short)", s.short, JSON.stringify({ ih: s.ih }))
-  t("zkrácené okno: provedeny čtyři pokusy o přepočet a ne víc", s.kick === 4, "kick " + s.kick)
-  t("zkrácené okno: meta viewport je po pokusech původní", s.meta === ORIG, s.meta)
-  t("zkrácené okno: každý pokus přepne viewport-fit a změní měřítko, mezi pokusy je původní hodnota", s.log.length >= 8 && s.log.every((x, i) => i % 2 ? x === ORIG : /viewport-fit=auto/.test(x) && /minimum-scale/.test(x)), "záznamů " + s.log.length)
+  t("zkrácené okno po spuštění: bez pokusů o přepočet (iOS si okno po spuštění srovná samo)", s.kick === 0 && s.log.length === 0, "kick " + s.kick)
   // 2) psaní: při zaměřeném poli se nic nemění
   await p.click("#panel-rooms .room:not(.feed-row) >> nth=0"); await p.waitForSelector("#msg-input"); await p.waitForTimeout(400)
   const geo = await p.evaluate(() => { const a = getComputedStyle(document.querySelector(".app")), c = document.querySelector("#composer").getBoundingClientRect(); return { pos: a.position, gap: Math.round(innerHeight - c.bottom) } })
   t("chat v konverzaci je absolutní vrstva a pole pro zprávu leží u dolního okraje okna", geo.pos === "absolute" && geo.gap >= 0 && geo.gap <= 12, JSON.stringify(geo))
   await p.focus("#msg-input")
   const before = (await st(p)).log.length
-  await p.evaluate(() => dispatchEvent(new Event("pageshow"))); await p.waitForTimeout(900)
+  await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await p.waitForTimeout(900)
   t("při psaní (pole má fokus) se meta viewport nemění", (await st(p)).log.length === before)
   // 3) po odchodu z pole se pokusy znovu spustí (počítadlo se vynuluje)
   await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(2600)
   s = await st(p)
-  t("po odchodu z pole se okno znovu zkusí přepočítat (4 nové pokusy)", s.log.length === before + 8 && s.kick === 4, `log ${s.log.length - before}`)
+  t("po odchodu z pole se okno zkusí přepočítat (4 pokusy, každý přepne viewport-fit a změní měřítko, mezi nimi je původní hodnota)", s.log.length === before + 8 && s.kick === 4 && s.log.slice(before).every((x, i) => i % 2 ? x === ORIG : /viewport-fit=auto/.test(x) && /minimum-scale/.test(x)), `log ${s.log.length - before}`)
   t("po pokusech je meta viewport zase původní", s.meta === ORIG)
   // 4) okno se opraví (852): vp-short zmizí, žádné další pokusy
   await p.setViewportSize({ width: 393, height: 852 }); await p.waitForTimeout(500)
   const b2 = (await st(p)).log.length
-  await p.evaluate(() => dispatchEvent(new Event("pageshow"))); await p.waitForTimeout(1200)
+  await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await p.waitForTimeout(1200)
   s = await st(p)
   t("opravené okno: vp-short zmizí", !s.short)
   t("opravené okno: žádné další zásahy do meta viewport", s.log.length === b2 && s.meta === ORIG)

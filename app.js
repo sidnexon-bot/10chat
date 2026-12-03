@@ -1825,7 +1825,7 @@ function syncShortVp() {
   if (!short && T.on != null && T.off == null) T.off = ms   // kdy se okno zkrátilo a kdy se spravilo (od načtení stránky)
   return short
 }
-// iOS po otevření a zavření klávesnice (a někdy hned po spuštění) zkrátí okno o stavový řádek a samo se nespraví. Krátká změna meta viewport přinutí WebKit okno přepočítat.
+// iOS po otevření a zavření klávesnice zkrátí okno o stavový řádek a samo se nespraví (ověřeno na iPhonu 2. 12. 2026: bez přepočtu mezera zůstane). Po spuštění si okno srovná samo za asi 1,1 s, tam se nepřepočítává. Krátká změna meta viewport přinutí WebKit okno přepočítat.
 let kickN = 0, kicking = false
 function kickViewport() {
   if (kicking || lsGet("10chat_nokick") === "1") return
@@ -1851,9 +1851,8 @@ if (window.visualViewport) {
 const resetScroll = () => { const a = document.activeElement; if (a && a.matches?.("textarea, input")) return; if (scrollY || (window.visualViewport && visualViewport.offsetTop)) scrollTo(0, 0) }
 addEventListener("focusout", () => setTimeout(resetScroll, 150))
 addEventListener("focusout", () => setTimeout(() => { kickN = 0; kickViewport() }, 400))
-addEventListener("pageshow", () => setTimeout(() => { kickN = 0; kickViewport() }, 300))
+addEventListener("pageshow", e => { if (e.persisted) setTimeout(() => { kickN = 0; kickViewport() }, 300) })
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => { kickN = 0; kickViewport() }, 300) })
-kickViewport(); setTimeout(kickViewport, 800)
 window.visualViewport?.addEventListener("resize", () => setTimeout(resetScroll, 50))
 // Instagram po načtení sám pošle výšku obsahu: rám se přizpůsobí a zůstane-li seznam dole, zůstane dole
 addEventListener("message", e => {

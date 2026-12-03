@@ -2,6 +2,12 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.14.14 (2. 12. 2026)
+Přepočet okna na iPhonu jen po klávesnici a po návratu do aplikace, ne po spuštění.
+- **Měření na iPhonu:** po spuštění si iOS zkrácené okno srovná samo (zkráceno 456..1561 ms, bez přepočtu). Po klávesnici se bez přepočtu okno nesrovná a pod polem pro zprávu zůstane mezera. Přepočet tedy po klávesnici potřebujeme, po spuštění ne.
+- Přepočet se už nespouští po načtení ani po 0,8 s; zůstává po odchodu z pole pro psaní, při návratu do aplikace a po obnovení stránky z mezipaměti (`pageshow` jen s `persisted`).
+- Vypínač přepočtu a měření `zkráceno` zůstávají v Nastavení, Ladění (stav se pamatuje v zařízení).
+
 ## 2.14.13 (2. 12. 2026)
 Měření, zda přepočet okna na iPhonu vůbec pomáhá.
 - Zkouška po 2.14.12: `kick 4`, `vp-short false`. Počet pokusů neříká, jestli okno opravil přepočet, nebo si ho iOS po spuštění srovnal sám.
