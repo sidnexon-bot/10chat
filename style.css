@@ -413,7 +413,7 @@ html[data-platform="apple"] .modal.sheet-menu.out .modal-card { transform: trans
 .who div { display: flex; flex-direction: column; }
 .who small { color: var(--muted); font-size: var(--small); line-height: 18px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; }
-.set-row > div { display: flex; flex-direction: column; min-width: 0; }
+.set-row > div:not(.seg) { display: flex; flex-direction: column; min-width: 0; }
 .set-row small { color: var(--muted); font-size: var(--small); line-height: 18px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
 .ver { margin-top: 16px; color: var(--muted); font-size: 12px; text-align: center; }

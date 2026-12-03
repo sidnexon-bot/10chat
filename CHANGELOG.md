@@ -2,6 +2,11 @@
 
 Verze se označují MAJOR.MINOR.PATCH. Číslo je v `version.js`, vydání se označí tagem `vX.Y.Z`.
 
+## 2.16.1 (3. 12. 2026)
+Opravy nalezené při diagnostice.
+- **Nastavení, Vzhled:** volby Motivu (Podle zařízení / Světlý / Tmavý) ležely pod sebou v pilulce vysoké 100 px; pravidlo `.set-row > div` převracelo do sloupce i přepínač. Teď jsou vedle sebe v jedné liště (36 px). Nová kontrola v `tools/settings-ui-test.js` (64 kontrol).
+- **Ikona `icons/icon-192.png`** byla poškozená (oříznutá a zdvojená); používá se jako favicon, ikona v manifestu a ikona push oznámení. Přegenerována z `icon-512.png`.
+
 ## 2.16.0 (3. 12. 2026)
 Nastavení jako stránka podle 10base, 10space a 10korun; profilová fotka v kolečkách místo iniciál.
 - **Nastavení je stránka, ne okno** (`settings.js`, adresa `#/settings` a `#/settings/…`). Rozcestník: karta profilu (fotka, jméno, role a hlas), skupiny s barevnými ikonami a šipkami: Přizpůsobit (Vzhled, Oznámení, Ztlumené místnosti), Správa (Kanály a role, jen správce), Účet (Osobní údaje, Ladění), Další aplikace 10men, O aplikaci (verze, Zkontrolovat) a Odhlásit se. Podstránky mají nadpis a tlačítko Zpět; tlačítko Zpět v prohlížeči vrací z podstránky na rozcestník.
